@@ -266,9 +266,12 @@ function stopFlashTitle() {
 }
 
 function showLeadToast(lead) {
-  document.getElementById('lead-toast-title').textContent = 'New lead! 🎉';
-  document.getElementById('lead-toast-msg').textContent =
-    `${lead.name || 'Someone'} · ${(lead.package || 'General enquiry').split(' — ')[0]}`;
+  showToast('New lead! 🎉', `${lead.name || 'Someone'} · ${(lead.package || 'General enquiry').split(' — ')[0]}`);
+}
+
+function showToast(title, message) {
+  document.getElementById('lead-toast-title').textContent = title;
+  document.getElementById('lead-toast-msg').textContent = message;
   leadToast.hidden = false;
   requestAnimationFrame(() => leadToast.classList.add('show'));
   clearTimeout(leadToast._hideTimer);
@@ -581,6 +584,7 @@ function updateQuote() {
     `Calculated range: ${qFmt(q.low)} – ${qFmt(q.high)}` + (finalTouched ? ' (custom amount in use)' : '');
 
   renderQuoteDoc(form, q, finalAmount);
+  document.getElementById('q-sticky-total').textContent = qFmt(finalAmount);
 }
 
 /* ── QUOTE DOCUMENT ──
@@ -706,16 +710,37 @@ function renderQuoteDoc(form, q, finalAmount) {
 }
 
 /* Scale the 794px-wide page down to whatever width the panel has */
+const PHONE_LARGE_SCALE = 0.85;
 function fitQuoteDoc() {
   const w = qDocWrap.clientWidth;
   if (!w) return;
-  const scale = Math.min(1, w / 794);
+  const fit = Math.min(1, w / 794);
+  // Enlarged on a narrow screen: keep text readable and let the page be swiped sideways.
+  const scale = docIsLarge() && w < 794 ? Math.max(fit, PHONE_LARGE_SCALE) : fit;
+  const pan = scale > fit + 0.001;
+  qDocWrap.classList.toggle('pan', pan);
+  document.getElementById('q-doc-hint').hidden = !pan;
   qDoc.style.transform = `scale(${scale})`;
-  qDocWrap.style.height = `${qDoc.offsetHeight * scale}px`;
+  qDocWrap.style.height = `${qDoc.offsetHeight * scale + (pan ? 16 : 0)}px`;
 }
 const docObserver = new ResizeObserver(fitQuoteDoc);
 docObserver.observe(qDocWrap);
 docObserver.observe(qDoc);
+
+/* The preview starts small to save room; Enlarge shows it at full size.
+   Printing always uses the full A4 layout either way. */
+const qSize = document.getElementById('q-size');
+function setDocSize(large) {
+  qDocWrap.classList.toggle('compact', !large);
+  qSize.textContent = large ? 'Make smaller' : 'Enlarge';
+  qSize.setAttribute('aria-pressed', String(large));
+  try { localStorage.setItem('ewd_quote_doc_large', large ? '1' : '0'); } catch { /* preference only */ }
+  fitQuoteDoc();
+}
+const docIsLarge = () => !qDocWrap.classList.contains('compact');
+qSize.addEventListener('click', () => setDocSize(!docIsLarge()));
+qDocWrap.addEventListener('click', () => { if (!docIsLarge()) setDocSize(true); });
+setDocSize((() => { try { return localStorage.getItem('ewd_quote_doc_large') === '1'; } catch { return false; } })());
 
 /* Any input change recalculates */
 ['q-client', 'q-business', 'q-phone', 'q-email', 'q-town', 'q-project', 'q-number', 'q-pages', 'q-revisions', 'q-urgency', 'q-care', 'q-discount'].forEach(id => {
@@ -759,6 +784,8 @@ window.addEventListener('afterprint', () => {
    change its price even if pricing.js changes.
 ══════════════════════════════════════════ */
 const qSave      = document.getElementById('q-save');
+const qSave2     = document.getElementById('q-save2');
+const setSaveDisabled = v => { qSave.disabled = v; qSave2.disabled = v; };
 const qStatus    = document.getElementById('q-status');
 const qNumber    = document.getElementById('q-number');
 const qSaveMsg   = document.getElementById('q-save-msg');
@@ -778,7 +805,7 @@ function loadQuotes() {
     allQuotes = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     allQuotes.sort((a, b) => (b.updatedAt?.seconds || 0) - (a.updatedAt?.seconds || 0));
     quotesLoaded = true;
-    qSave.disabled = false;
+    setSaveDisabled(false);
     if (!currentQuoteId && !numberEdited) { qNumber.value = nextQuoteNumber(); updateQuote(); }
     renderSavedQuotes();
     renderLeads(); // lead cards show their latest quote
@@ -790,7 +817,7 @@ function loadQuotes() {
 function stopQuotes() {
   if (quotesUnsub) { quotesUnsub(); quotesUnsub = null; }
   allQuotes = []; quotesLoaded = false; currentQuoteId = null; quoteLeadId = ''; numberEdited = false;
-  qSave.disabled = true;
+  setSaveDisabled(true);
 }
 
 /* EWD-0001, EWD-0002, … one past the highest number used so far */
@@ -811,6 +838,8 @@ function showSaveMsg(text, isError = false) {
   qSaveMsg.textContent = text;
   qSaveMsg.classList.toggle('error', isError);
   qSaveMsg.hidden = false;
+  const r = qSaveMsg.getBoundingClientRect();
+  if (r.bottom < 0 || r.top > window.innerHeight) showToast(isError ? 'Not saved' : 'Quote saved ✓', text);
   clearTimeout(saveMsgTimer);
   saveMsgTimer = setTimeout(() => { qSaveMsg.hidden = true; }, 8000);
 }
@@ -896,7 +925,7 @@ async function saveQuote() {
     reportId: quoteRec ? qReport.value : '', reportHost: quoteRec ? quoteRec.host : '',
   };
 
-  qSave.disabled = true;
+  setSaveDisabled(true);
   try {
     if (currentQuoteId) {
       await updateDoc(doc(db, 'quotes', currentQuoteId), { ...data, updatedAt: serverTimestamp() });
@@ -926,10 +955,20 @@ async function saveQuote() {
     console.error('Saving quote failed:', err);
     showSaveMsg(`Couldn't save: ${err.message}`, true);
   } finally {
-    qSave.disabled = !quotesLoaded;
+    setSaveDisabled(!quotesLoaded);
   }
 }
 qSave.addEventListener('click', saveQuote);
+qSave2.addEventListener('click', saveQuote);
+document.getElementById('q-jump').addEventListener('click', () =>
+  document.querySelector('.quote-doc-section').scrollIntoView({ behavior: 'smooth', block: 'start' }));
+// Ctrl/Cmd+S saves the quote while the calculator is open
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && !dashView.hidden && !quoteBody.hidden) {
+    e.preventDefault();
+    saveQuote();
+  }
+});
 document.getElementById('q-new').addEventListener('click', resetQuoteForm);
 
 function renderSavedQuotes() {

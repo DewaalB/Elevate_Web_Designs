@@ -90,7 +90,7 @@ body {
   border-bottom: 1px solid rgba(0,212,255,0.08);
 }
 .dash-logo { font-family: 'Bebas Neue', sans-serif; font-size: 1.3rem; letter-spacing: 2px; }
-.dash-header-actions { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+.dash-header-actions { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; margin-left: auto; }
 .logout-btn {
   padding: 0.5rem 1.1rem; border-radius: 6px;
   background: none; border: 1px solid rgba(255,255,255,0.15);
@@ -260,6 +260,7 @@ body {
 
 .quote-inputs { display: flex; flex-direction: column; gap: 1rem; }
 .quote-row { display: flex; gap: 0.75rem; flex-wrap: wrap; }
+.quote-field.narrow { min-width: 0; }
 .quote-field { flex: 1; min-width: 130px; display: flex; flex-direction: column; gap: 0.35rem; }
 .quote-field label { font-size: 0.72rem; color: var(--gray); text-transform: uppercase; letter-spacing: 0.5px; }
 .quote-field input, .quote-field select {
@@ -384,6 +385,7 @@ body {
 .quote-doc-bar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 0.9rem; }
 .quote-doc-bar .quote-btn { flex: 0 0 auto; padding: 0.6rem 1.1rem; }
 .quote-doc-wrap { position: relative; overflow: hidden; max-width: 794px; margin: 0 auto; border-radius: 6px; box-shadow: 0 20px 60px rgba(0,0,0,0.45); }
+.quote-doc-wrap.compact { max-width: 420px; cursor: zoom-in; }
 .quote-doc-wrap .qdoc { position: absolute; top: 0; left: 0; transform-origin: top left; }
 
 .qdoc {
@@ -479,14 +481,91 @@ body {
   .quote-save-msg { text-align: left; }
 }
 
+/* ── PHONE & SMALL SCREENS ──
+   Touch targets are at least 44px tall, form fields use 16px text (anything
+   smaller makes iPhones zoom in when you tap a field), and the header, stats
+   and lead cards are laid out for a narrow screen. */
+.quote-doc-wrap.pan { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.quote-doc-hint { font-size: 0.72rem; color: var(--gray); text-align: center; margin-top: 0.5rem; }
+
+.quote-sticky { display: none; }
+@media (max-width: 900px) {
+  .quote-sticky {
+    display: flex; position: sticky; bottom: 0; z-index: 20; align-items: center; gap: 0.6rem;
+    margin: 1.25rem -1.5rem -1.5rem; padding: 0.7rem 1.5rem calc(0.7rem + env(safe-area-inset-bottom));
+    background: rgba(13,24,38,0.96); backdrop-filter: blur(8px);
+    border-top: 1px solid rgba(0,212,255,0.25); border-radius: 0 0 12px 12px;
+  }
+  .qs-total { flex: 1; display: flex; flex-direction: column; line-height: 1.1; min-width: 0; }
+  .qs-label { font-size: 0.66rem; color: var(--gray); text-transform: uppercase; letter-spacing: 0.5px; }
+  .qs-amount { font-family: 'Bebas Neue', sans-serif; font-size: 1.6rem; color: var(--cyan); }
+  .quote-sticky .quote-btn { flex: 0 0 auto; padding: 0 1.1rem; min-height: 44px; }
+}
+
+@media (max-width: 600px) {
+  .quote-sticky { margin: 1.25rem -1.1rem -1.1rem; padding-left: 1.1rem; padding-right: 1.1rem; }
+
+  .dash-header { padding: 0.9rem 5%; gap: 0.6rem; }
+  .dash-logo { order: 1; }
+  .logout-btn { order: 2; margin-left: auto; min-height: 44px; }
+  .dash-header-actions { order: 3; width: 100%; margin-left: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+  .dash-header-actions #push-btn, .dash-header-actions #alerts-btn { grid-column: 1 / -1; }
+  .dash-header-actions .alerts-btn { min-height: 44px; display: flex; align-items: center; justify-content: center; }
+  .dash-header-actions .bell-btn { width: 100%; height: 44px; }
+
+  .dash-main { padding-top: 1.25rem; }
+  .stats-row { gap: 0.7rem; margin-bottom: 1.25rem; }
+  .stat-card { padding: 0.9rem; }
+  .stat-num { font-size: 1.8rem; }
+  #stat-top-package { font-size: 1.3rem; overflow-wrap: anywhere; line-height: 1.1; }
+  .stat-card:last-child { grid-column: 1 / -1; }
+
+  .quote-toggle { min-height: 52px; }
+  .form-group input, .quote-field input, .quote-field select, .quote-final-input input, .quote-status,
+  .search-input, .status-filter, .lead-notes, .lead-status { font-size: 16px; }
+  .quote-field input, .quote-field select, .quote-status, .search-input, .status-filter, .lead-notes, .lead-status { min-height: 44px; }
+  .quote-row { gap: 0.6rem; align-items: flex-end; }
+  .quote-check { min-height: 44px; font-size: 0.9rem; gap: 12px; }
+  .quote-check input { width: 20px; height: 20px; }
+  .quote-feature { min-height: 46px; align-items: center; font-size: 0.85rem; }
+  .quote-feature input { width: 18px; height: 18px; margin-top: 0; }
+  .quote-btn, .lead-payment-btn, .lead-delete, .sq-actions button { min-height: 44px; }
+  .quote-report .quote-row { flex-wrap: nowrap; }
+  .quote-report .quote-field { min-width: 0; }
+  .quote-report-btn { padding-left: 0.9rem; padding-right: 0.9rem; }
+
+  .quote-doc-bar { flex-direction: column; align-items: stretch; gap: 0.6rem; }
+  .quote-doc-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+  .quote-doc-actions .quote-btn, .quote-doc-actions .quote-status { width: 100%; }
+  .quote-saved-head .quote-btn { min-height: 44px; }
+
+  .toolbar { gap: 0.5rem; }
+  .search-input { flex-basis: 100%; min-width: 0; }
+  .status-filter { flex: 1 1 calc(50% - 0.25rem); min-width: 0; min-height: 44px; }
+  .refresh-btn { flex: 0 0 52px; min-height: 44px; }
+  .toolbar .alerts-btn { flex: 1; min-height: 44px; }
+
+  .lead-card { padding: 1.1rem; }
+  .lead-top > div:last-child { align-items: flex-start; flex-direction: row; flex-wrap: wrap; gap: 0.6rem; }
+  .lead-meta { overflow-wrap: anywhere; }
+  .lead-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+  .lead-status { grid-area: 1 / 1; }
+  .save-hint { grid-area: 1 / 2; justify-self: end; }
+  .lead-notes { grid-area: 2 / 1 / 3 / 3; min-width: 0; }
+  .lead-payment-btn { grid-area: 3 / 1; }
+  .lead-delete { grid-area: 3 / 2; }
+
+  .lead-toast { top: 0.75rem; right: 0.75rem; left: 0.75rem; max-width: none; }
+}
+
 /* ── PRINT: just the quote document, on A4 ── */
 @page { size: A4; margin: 0; }
 @media print {
   body { background: #fff; min-height: 0; }
   body > *:not(#dash-view) { display: none !important; }
-  .dash-header, .stats-row, .toolbar, .leads-list, .quote-toggle, .quote-grid, .quote-doc-bar, .quote-save-msg, .quote-saved { display: none !important; }
+  .dash-header, .stats-row, .toolbar, .leads-list, .quote-toggle, .quote-grid, .quote-doc-bar, .quote-save-msg, .quote-saved, .quote-sticky, .quote-doc-hint { display: none !important; }
   .dash-wrap, .dash-main, .quote-section, .quote-body, .quote-doc-section { display: block !important; margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; max-width: none !important; }
-  .quote-doc-wrap { height: auto !important; box-shadow: none; border-radius: 0; overflow: visible; max-width: none; }
+  .quote-doc-wrap, .quote-doc-wrap.compact, .quote-doc-wrap.pan { height: auto !important; box-shadow: none; border-radius: 0; overflow: visible !important; max-width: none !important; cursor: auto; }
   .quote-doc-wrap .qdoc { position: static; transform: none !important; }
   .qdoc { margin: 0 auto; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .qd-table tr, .qd-totals, .qd-cols, .qd-foot { break-inside: avoid; }

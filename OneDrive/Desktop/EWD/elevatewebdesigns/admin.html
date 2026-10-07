@@ -60,8 +60,8 @@
           🔔<span class="bell-badge" id="unread-badge" hidden>0</span>
         </button>
         <a class="alerts-btn" href="seo.html" style="text-decoration:none">🔎 SEO Audit</a>
-        <button class="logout-btn" id="logout-btn">Log Out</button>
       </div>
+      <button class="logout-btn" id="logout-btn">Log Out</button>
     </header>
 
     <main class="dash-main">
@@ -114,52 +114,52 @@
               <div class="quote-row">
                 <div class="quote-field">
                   <label for="q-client">Client name</label>
-                  <input type="text" id="q-client" placeholder="Jane Smith">
+                  <input type="text" id="q-client" autocomplete="off" autocapitalize="words" placeholder="Jane Smith">
                 </div>
                 <div class="quote-field">
                   <label for="q-business">Business name</label>
-                  <input type="text" id="q-business" placeholder="Smith Plumbing">
+                  <input type="text" id="q-business" autocomplete="off" autocapitalize="words" placeholder="Smith Plumbing">
                 </div>
               </div>
 
               <div class="quote-row">
                 <div class="quote-field">
                   <label for="q-phone">WhatsApp number</label>
-                  <input type="tel" id="q-phone" placeholder="082 000 0000">
+                  <input type="tel" id="q-phone" autocomplete="off" inputmode="tel" placeholder="082 000 0000">
                 </div>
                 <div class="quote-field">
                   <label for="q-email">Email</label>
-                  <input type="email" id="q-email" placeholder="jane@example.co.za">
+                  <input type="email" id="q-email" autocomplete="off" autocapitalize="none" inputmode="email" placeholder="jane@example.co.za">
                 </div>
                 <div class="quote-field">
                   <label for="q-town">Town / city</label>
-                  <input type="text" id="q-town" placeholder="Bloemfontein">
+                  <input type="text" id="q-town" autocomplete="off" autocapitalize="words" placeholder="Bloemfontein">
                 </div>
               </div>
 
               <div class="quote-row">
                 <div class="quote-field">
                   <label for="q-project">Project</label>
-                  <input type="text" id="q-project" placeholder="New business website">
+                  <input type="text" id="q-project" autocomplete="off" autocapitalize="sentences" placeholder="New business website">
                 </div>
                 <div class="quote-field">
                   <label for="q-number">Quote no.</label>
-                  <input type="text" id="q-number">
+                  <input type="text" id="q-number" autocomplete="off" autocapitalize="characters">
                 </div>
               </div>
 
               <div class="quote-row">
-                <div class="quote-field">
+                <div class="quote-field narrow">
                   <label for="q-pages">Pages</label>
-                  <input type="number" id="q-pages" value="3" min="1" max="50">
+                  <input type="number" id="q-pages" inputmode="numeric" value="3" min="1" max="50">
                 </div>
-                <div class="quote-field">
+                <div class="quote-field narrow">
                   <label for="q-revisions">Rounds of changes</label>
-                  <input type="number" id="q-revisions" value="2" min="0" max="20">
+                  <input type="number" id="q-revisions" inputmode="numeric" value="2" min="0" max="20">
                 </div>
-                <div class="quote-field">
+                <div class="quote-field narrow">
                   <label for="q-urgency">Timeline (weeks)</label>
-                  <input type="number" id="q-urgency" value="4" min="1" max="12">
+                  <input type="number" id="q-urgency" inputmode="numeric" value="4" min="1" max="12">
                 </div>
               </div>
 
@@ -188,7 +188,7 @@
                   <button type="button" class="quote-reset" id="q-reset" hidden title="Reset to calculated amount">↺ reset</button>
                 </div>
                 <div class="quote-final-input">
-                  <span>R</span><input type="number" id="q-final" min="0" step="50">
+                  <span>R</span><input type="number" id="q-final" inputmode="numeric" min="0" step="50">
                 </div>
               </div>
               <p class="quote-range" id="q-range"></p>
@@ -201,6 +201,7 @@
             <div class="quote-doc-bar">
               <span class="quote-subhead" id="q-doc-label">Quote document</span>
               <div class="quote-doc-actions">
+                <button type="button" class="quote-btn" id="q-size" aria-pressed="false">Enlarge</button>
                 <select id="q-status" class="quote-status" aria-label="Quote status">
                   <option value="Draft">Draft</option>
                   <option value="Sent">Sent</option>
@@ -215,6 +216,7 @@
             <div class="quote-doc-wrap" id="q-doc-wrap">
               <article class="qdoc" id="q-doc" aria-label="Quote preview"></article>
             </div>
+            <p class="quote-doc-hint" id="q-doc-hint" hidden>Swipe sideways to see the whole page.</p>
           </div>
 
           <div class="quote-saved">
@@ -223,6 +225,12 @@
               <button class="quote-btn" id="q-new">+ New quote</button>
             </div>
             <div class="quote-saved-list" id="q-saved-list"><p class="quote-saved-empty">Loading…</p></div>
+          </div>
+
+          <div class="quote-sticky" id="q-sticky">
+            <div class="qs-total"><span class="qs-label">Quote total</span><span class="qs-amount" id="q-sticky-total">R0</span></div>
+            <button type="button" class="quote-btn" id="q-jump">Preview</button>
+            <button type="button" class="quote-btn primary" id="q-save2" disabled>Save</button>
           </div>
         </div>
       </section>
