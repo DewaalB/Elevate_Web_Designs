@@ -141,6 +141,26 @@ function siteSummary(site) {
   };
 }
 
+/** Which customer-contact features the site already has, across every crawled
+ *  page. The admin quote builder uses this to avoid quoting for things the
+ *  client already has. */
+function siteFeatures({ pages }) {
+  const any = key => pages.some(p => p.features?.[key]);
+  const path = u => { try { return new URL(u).pathname.toLowerCase(); } catch { return ''; } };
+  return {
+    whatsapp: any('whatsapp'),
+    form: any('form'),
+    analytics: any('analytics'),
+    booking: any('booking'),
+    social: [...new Set(pages.flatMap(p => p.features?.social || []))],
+    maps: pages.some(p => p.mapsLink),
+    blog: pages.some(p => /\/(blog|news|articles?|posts?)(\/|$)/.test(path(p.finalUrl)) ||
+      (p.schemaTypes || []).some(t => /^(BlogPosting|NewsArticle|Blog)$/.test(t))),
+    gallery: pages.some(p => /\/(gallery|portfolio|our-work|projects)(\/|$)/.test(path(p.finalUrl))),
+    pageCount: pages.filter(p => !p.aliasOf && !p.offsite && (p.status || 200) < 400).length,
+  };
+}
+
 /** Checks that need a full crawl or link/image status checks. The public quick
  *  check doesn't do those, so it reports them as not checked instead of passing. */
 const FULL_AUDIT_ONLY = new Set([
@@ -174,6 +194,7 @@ export function analyze(crawl) {
     recommendations: recommendations(results),
     pages: pageRows(ctx, results),
     site: siteSummary(site),
+    features: siteFeatures(ctx),
     psi: crawl.psi || null,
     fixes: buildFixes(ctx, results),
     ai: null,

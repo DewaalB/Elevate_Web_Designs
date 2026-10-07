@@ -13,7 +13,16 @@ const STOPWORDS = new Set(('a an and are as at be but by for from has have he he
   'my me one two new use used using may like make made over such some each other own same few both why where ' +
   'van die en het nie vir met op te is wat ons jou').split(' '));
 const MAPS_LINK = /(google\.[a-z.]+\/maps|maps\.google\.|goo\.gl\/maps|maps\.app\.goo\.gl|g\.page\/)/i;
-const PHONE = /(?:\+?27|\b0)[\s-]?\(?\d{2}\)?[\s-]?\d{3}[\s-]?\d{4}\b|\+\d{1,3}[\s-]?\(?\d{1,4}\)?(?:[\s-]?\d{2,4}){2,4}/g;
+const WHATSAPP_LINK = /^(whatsapp:|https?:\/\/(wa\.me|api\.whatsapp\.com|web\.whatsapp\.com|chat\.whatsapp\.com)\b)/i;
+const SOCIAL = [
+  ['Facebook', /\/\/([a-z]+\.)?(facebook\.com|fb\.me)\//i], ['Instagram', /\/\/([a-z]+\.)?instagram\.com\//i],
+  ['LinkedIn', /\/\/([a-z]+\.)?linkedin\.com\//i], ['TikTok', /\/\/([a-z]+\.)?tiktok\.com\//i],
+  ['X', /\/\/([a-z]+\.)?(twitter\.com|x\.com)\//i], ['YouTube', /\/\/([a-z]+\.)?(youtube\.com|youtu\.be)\//i],
+];
+const ANALYTICS = /googletagmanager\.com|google-analytics\.com|gtag\(|\bG-[A-Z0-9]{6,}\b|\bUA-\d+-\d+/;
+const BOOKING_LINK = /calendly\.com|setmore\.com|fresha\.com|booksy\.com|acuityscheduling\.com|simplybook\.|squareup\.com\/appointments|book\.squareup|youcanbook\.me|zcal\.co|cal\.com\//i;
+const BOOKING_SCRIPT = /assets\.calendly\.com|widget\.setmore|simplybook/i;
+const PHONE =/(?:\+?27|\b0)[\s-]?\(?\d{2}\)?[\s-]?\d{3}[\s-]?\d{4}\b|\+\d{1,3}[\s-]?\(?\d{1,4}\)?(?:[\s-]?\d{2,4}){2,4}/g;
 
 const clean = s => String(s ?? '').replace(/\s+/g, ' ').trim();
 
@@ -211,6 +220,18 @@ export function extractPage(html, url, rootHost) {
 
   const phones = [...new Set((bodyText.match(PHONE) || []).map(p => p.replace(/[^\d+]/g, '')).filter(p => p.replace(/\D/g, '').length >= 9))].slice(0, 10);
 
+  // ── Customer-contact features (used to recommend quote items) ──
+  const hrefs = [...doc.querySelectorAll('a[href]')].map(a => a.getAttribute('href').trim());
+  const frameSrcs = [...doc.querySelectorAll('iframe[src]')].map(f => f.getAttribute('src'));
+  const scriptText = [...doc.querySelectorAll('script')].map(s => s.getAttribute('src') || s.textContent.slice(0, 4000)).join('\n');
+  const features = {
+    whatsapp: hrefs.some(h => WHATSAPP_LINK.test(h)),
+    form: [...doc.querySelectorAll('form')].some(f => f.querySelector('textarea, input[type="email" i], input[type="tel" i]')),
+    social: [...new Set(hrefs.flatMap(h => SOCIAL.filter(([, re]) => re.test(h)).map(([name]) => name)))],
+    analytics: ANALYTICS.test(scriptText),
+    booking: [...hrefs, ...frameSrcs].some(h => BOOKING_LINK.test(h || '')) || BOOKING_SCRIPT.test(scriptText),
+  };
+
   const scriptCount = doc.querySelectorAll('script').length;
   const appShell = !!doc.querySelector('#root:empty, #app:empty, #__next:empty, [ng-app], app-root:empty');
 
@@ -251,6 +272,7 @@ export function extractPage(html, url, rootHost) {
     topTerms: topTerms(contentWords),
     readability: readability(paragraphText),
     phones,
+    features,
     bodyTextSample: bodyText.slice(0, 20000),
   };
 }

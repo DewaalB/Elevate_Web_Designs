@@ -19,7 +19,7 @@
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Outfit:wght@300;400;500;600;700&family=Sora:wght@400;600;700&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="admin.css">
 </head>
 <body>
@@ -100,14 +100,51 @@
           <div class="quote-grid">
 
             <div class="quote-inputs">
+              <div class="quote-report">
+                <div class="quote-row">
+                  <div class="quote-field">
+                    <label for="q-report">Start from a growth report</label>
+                    <select id="q-report"><option value="">Loading saved scans…</option></select>
+                  </div>
+                  <button type="button" class="quote-btn quote-report-btn" id="q-report-use" disabled>Use report</button>
+                </div>
+                <div class="quote-recs" id="q-recs" hidden></div>
+              </div>
+
               <div class="quote-row">
                 <div class="quote-field">
-                  <label for="q-client">Client / business name</label>
+                  <label for="q-client">Client name</label>
                   <input type="text" id="q-client" placeholder="Jane Smith">
                 </div>
                 <div class="quote-field">
+                  <label for="q-business">Business name</label>
+                  <input type="text" id="q-business" placeholder="Smith Plumbing">
+                </div>
+              </div>
+
+              <div class="quote-row">
+                <div class="quote-field">
                   <label for="q-phone">WhatsApp number</label>
                   <input type="tel" id="q-phone" placeholder="082 000 0000">
+                </div>
+                <div class="quote-field">
+                  <label for="q-email">Email</label>
+                  <input type="email" id="q-email" placeholder="jane@example.co.za">
+                </div>
+                <div class="quote-field">
+                  <label for="q-town">Town / city</label>
+                  <input type="text" id="q-town" placeholder="Bloemfontein">
+                </div>
+              </div>
+
+              <div class="quote-row">
+                <div class="quote-field">
+                  <label for="q-project">Project</label>
+                  <input type="text" id="q-project" placeholder="New business website">
+                </div>
+                <div class="quote-field">
+                  <label for="q-number">Quote no.</label>
+                  <input type="text" id="q-number">
                 </div>
               </div>
 
@@ -156,14 +193,36 @@
               </div>
               <p class="quote-range" id="q-range"></p>
 
-              <textarea id="q-text" class="quote-text" rows="14" readonly></textarea>
-              <div class="quote-actions">
-                <button class="quote-btn primary" id="q-copy">Copy Quote</button>
-                <button class="quote-btn" id="q-whatsapp">Send on WhatsApp</button>
-                <button class="quote-btn" id="q-print">Print Quote</button>
-              </div>
             </div>
 
+          </div>
+
+          <div class="quote-doc-section">
+            <div class="quote-doc-bar">
+              <span class="quote-subhead" id="q-doc-label">Quote document</span>
+              <div class="quote-doc-actions">
+                <select id="q-status" class="quote-status" aria-label="Quote status">
+                  <option value="Draft">Draft</option>
+                  <option value="Sent">Sent</option>
+                  <option value="Accepted">Accepted</option>
+                  <option value="Declined">Declined</option>
+                </select>
+                <button class="quote-btn" id="q-save" disabled>Save quote</button>
+                <button class="quote-btn primary" id="q-print">Print / Save as PDF</button>
+              </div>
+            </div>
+            <p class="quote-save-msg" id="q-save-msg" role="status" hidden></p>
+            <div class="quote-doc-wrap" id="q-doc-wrap">
+              <article class="qdoc" id="q-doc" aria-label="Quote preview"></article>
+            </div>
+          </div>
+
+          <div class="quote-saved">
+            <div class="quote-saved-head">
+              <span class="quote-subhead">Saved quotes</span>
+              <button class="quote-btn" id="q-new">+ New quote</button>
+            </div>
+            <div class="quote-saved-list" id="q-saved-list"><p class="quote-saved-empty">Loading…</p></div>
           </div>
         </div>
       </section>
@@ -202,7 +261,7 @@
     </div>
   </div>
 
-  <pre id="print-quote-output" style="display:none;"></pre>
+
 
   <div class="confirm-overlay" id="confirm-overlay">
     <div class="confirm-modal">

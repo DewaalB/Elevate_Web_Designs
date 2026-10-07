@@ -59,6 +59,44 @@ service cloud.firestore {
         request.resource.data.ai is string && request.resource.data.ai.size() < 150000;
     }
 
+    // Saved quotes (admin dashboard). Admin-only; every field is typed and
+    // bounded, and createdAt can never be rewritten after the first save.
+    function validQuote(d) {
+      return d.keys().hasOnly([
+          'number', 'status', 'leadId', 'client', 'business', 'email', 'phone', 'town', 'project', 'quoteDate',
+          'pages', 'revisions', 'urgency', 'featureIds', 'carePlanId', 'firstTimeDiscount', 'finalAmount',
+          'reportId', 'reportHost', 'createdAt', 'updatedAt']) &&
+        d.number is string && d.number.size() > 0 && d.number.size() < 40 &&
+        d.status in ['Draft', 'Sent', 'Accepted', 'Declined'] &&
+        d.leadId is string && d.leadId.size() < 100 &&
+        d.client is string && d.client.size() < 300 &&
+        d.business is string && d.business.size() < 300 &&
+        d.email is string && d.email.size() < 300 &&
+        d.phone is string && d.phone.size() < 60 &&
+        d.town is string && d.town.size() < 300 &&
+        d.project is string && d.project.size() < 300 &&
+        d.quoteDate is string && d.quoteDate.size() < 20 &&
+        d.pages is number && d.pages >= 1 && d.pages <= 50 &&
+        d.revisions is number && d.revisions >= 0 && d.revisions <= 20 &&
+        d.urgency is number && d.urgency >= 1 && d.urgency <= 12 &&
+        d.featureIds is list && d.featureIds.size() <= 20 &&
+        d.carePlanId is string && d.carePlanId.size() < 40 &&
+        d.firstTimeDiscount is bool &&
+        d.finalAmount is number && d.finalAmount >= 0 && d.finalAmount < 1000000 &&
+        d.reportId is string && d.reportId.size() < 100 &&
+        d.reportHost is string && d.reportHost.size() < 300;
+    }
+
+    match /quotes/{quoteId} {
+      allow read, list, delete: if isAdmin();
+      allow create: if isAdmin() && validQuote(request.resource.data) &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+      allow update: if isAdmin() && validQuote(request.resource.data) &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time;
+    }
+
     // Deny everything else by default.
     match /{document=**} {
       allow read, write: if false;

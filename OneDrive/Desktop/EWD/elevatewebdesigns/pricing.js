@@ -54,7 +54,17 @@ window.EWD_PRICING = {
     phone:   '082 536 8312',
     email:   'elevatewebdesigns26@gmail.com',
     website: 'www.elevatewebdesign.co.za',
+    social:  '@elevatewebdesigns',
+    /* EFT details printed on the quote document. Leave blank to print
+       "banking details are sent once you accept" instead. */
+    bank: {
+      bank:          '',
+      accountName:   '',
+      accountNumber: '',
+      branchCode:    '',
+    },
   },
+  QUOTE_VALID_DAYS: 30,
 };
 
 /* Format a number as Rands, e.g. 2999 -> "R2,999".

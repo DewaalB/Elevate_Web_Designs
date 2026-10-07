@@ -4,11 +4,14 @@ import {
   signOut, sendPasswordResetEmail
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import {
-  getFirestore, collection, doc, updateDoc, deleteDoc, onSnapshot
+  getFirestore, collection, doc, addDoc, updateDoc, deleteDoc, onSnapshot, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 import {
   getMessaging, getToken, onMessage
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-messaging.js";
+import { createStore } from "./seo/store.js";
+import { recommendQuote } from "./seo/growth/quote.js";
+import { tone } from "./seo/growth/scoring.js";
 
 /* ── Fill these in once the Cloudflare relay is deployed (see cf-worker/README.md) ── */
 const NOTIFY_WORKER_URL = 'https://elevate-lead-notify.dewaalb3.workers.dev';
@@ -48,6 +51,8 @@ onAuthStateChanged(auth, user => {
     // whatever scroll position the login screen was left at.
     window.scrollTo(0, 0);
     loadLeads();
+    loadAuditList();
+    loadQuotes();
     startIdleTimer();
   } else {
     loginView.hidden = false;
@@ -55,6 +60,7 @@ onAuthStateChanged(auth, user => {
     window.scrollTo(0, 0);
     stopIdleTimer();
     if (leadsUnsub) { leadsUnsub(); leadsUnsub = null; }
+    stopQuotes();
     allLeads = [];
     hasLoadedOnce = false;
   }
@@ -435,7 +441,12 @@ function applyEstimatorMessageToQuote(message) {
 function readQuoteForm() {
   return {
     client:     document.getElementById('q-client').value.trim(),
+    business:   document.getElementById('q-business').value.trim(),
     phone:      document.getElementById('q-phone').value.trim(),
+    email:      document.getElementById('q-email').value.trim(),
+    town:       document.getElementById('q-town').value.trim(),
+    project:    document.getElementById('q-project').value.trim(),
+    number:     document.getElementById('q-number').value.trim(),
     pages:      Number(document.getElementById('q-pages').value) || 1,
     revisions:  Number(document.getElementById('q-revisions').value) || 0,
     urgency:    Number(document.getElementById('q-urgency').value) || 4,
@@ -445,39 +456,102 @@ function readQuoteForm() {
   };
 }
 
-function buildQuoteText(form, q, finalAmount) {
-  const B = PRICING.BUSINESS;
-  const today = new Date().toLocaleDateString('en-ZA', { day: 'numeric', month: 'long', year: 'numeric' });
-  const lines = [];
+/* Why each add-on is on the quote, when it came from a growth report */
+const reasonFor = featureId => quoteRec?.items.find(i => i.featureId === featureId)?.reason || '';
 
-  lines.push(`QUOTE — ${B.name}`);
-  if (form.client) lines.push(`For: ${form.client}`);
-  lines.push(`Date: ${today}`);
-  lines.push('');
-  lines.push('WEBSITE BUILD');
-  lines.push(`${form.pages} page website${form.pages === 1 ? '' : ''} — ${qFmt(q.baseAmt)}`);
-  q.features.forEach(f => lines.push(`${f.label} — ${qFmt(f.price)}`));
-  if (q.revAmt > 0) lines.push(`Extra rounds of changes (${form.revisions}) — ${qFmt(q.revAmt)}`);
-  if (q.urgencyAmt > 0) lines.push(`Faster delivery (${form.urgency} week${form.urgency === 1 ? '' : 's'}) — ${qFmt(q.urgencyAmt)}`);
-  if (q.discount > 0) lines.push(`First-time client discount — -${qFmt(q.discount)}`);
-  lines.push('');
-  lines.push(`TOTAL (once-off): ${qFmt(finalAmount)}`);
+/* ── GROWTH REPORT → QUOTE ──
+   Pick a saved Website Growth scan and the calculator is pre-filled with
+   the pages and add-ons the scan says the site needs, each with a reason.
+   Everything stays editable; prices still come only from pricing.js. */
+const auditStore   = createStore(db);
+const qReport      = document.getElementById('q-report');
+const qReportUse   = document.getElementById('q-report-use');
+const qRecs        = document.getElementById('q-recs');
+let auditList      = [];
+let quoteRec       = null;
 
-  if (q.carePrice > 0) {
-    lines.push('');
-    lines.push('MONTHLY CARE PLAN (optional)');
-    lines.push(`${q.careLabel} — ${qFmt(q.carePrice)}/month`);
+async function loadAuditList() {
+  try {
+    auditList = await auditStore.list(50);
+  } catch (err) {
+    console.error('Could not load saved scans:', err);
+    qReport.innerHTML = '<option value="">Couldn\'t load saved scans</option>';
+    return;
   }
+  const fmtDate = d => d ? d.toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' }) : 'unknown date';
+  qReport.innerHTML = auditList.length
+    ? '<option value="">None (quote from scratch)</option>' + auditList.map(a =>
+        `<option value="${escapeAttr(a.id)}">${escapeHtml(a.host || a.url || 'Unknown site')} · ${a.overall >= 0 ? a.overall + '/100' : '—'} · ${fmtDate(a.createdAt)}</option>`).join('')
+    : '<option value="">No saved scans yet (run one in Website Growth)</option>';
+}
 
-  lines.push('');
-  lines.push(`Timeline: around ${form.urgency} week${form.urgency === 1 ? '' : 's'} from go-ahead.`);
-  lines.push('Quote valid for 30 days.');
-  lines.push('');
-  lines.push(B.name);
-  lines.push(`${B.phone} · ${B.email}`);
-  lines.push(B.website);
+qReport.addEventListener('change', () => {
+  qReportUse.disabled = !qReport.value;
+  if (!qReport.value && quoteRec) { quoteRec = null; qRecs.hidden = true; updateQuote(); }
+});
 
-  return lines.join('\n');
+qReportUse.addEventListener('click', async () => {
+  const id = qReport.value;
+  if (!id) return;
+  qReportUse.disabled = true;
+  qReportUse.textContent = 'Loading…';
+  try {
+    const report = await auditStore.load(id);
+    quoteRec = recommendQuote(report);
+    applyRecommendation(quoteRec);
+  } catch (err) {
+    console.error(err);
+    qRecs.hidden = false;
+    qRecs.innerHTML = `<p class="quote-recs-note">Couldn't load that scan: ${escapeHtml(err.message)}</p>`;
+  } finally {
+    qReportUse.disabled = !qReport.value;
+    qReportUse.textContent = 'Use report';
+  }
+});
+
+function applyRecommendation(rec) {
+  document.getElementById('q-pages').value = rec.pages;
+  const ticked = new Set(rec.items.filter(i => i.recommended).map(i => i.featureId));
+  document.querySelectorAll('#q-features input').forEach(cb => {
+    cb.checked = ticked.has(cb.value);
+    cb.closest('.quote-feature').classList.toggle('on', cb.checked);
+  });
+  document.getElementById('q-care').value = rec.carePlanId;
+  const business = document.getElementById('q-business');
+  if (!business.value.trim()) business.value = rec.host;
+  const project = document.getElementById('q-project');
+  if (!project.value.trim()) project.value = `Website rebuild: ${rec.host}`;
+  finalTouched = false;
+  renderRecommendation(rec);
+  updateQuote();
+}
+
+function renderRecommendation(rec) {
+  const li = i => `<li><span class="tag ${i.recommended ? 'rec' : 'opt'}">${i.recommended ? 'Added' : 'Optional'}</span>
+    <span><strong>${escapeHtml(i.label)}</strong> ${qFmt(i.price)} <span class="why">· ${escapeHtml(i.reason)}</span></span></li>`;
+  const care = PRICING.CARE_PLANS.find(c => c.id === rec.carePlanId);
+  qRecs.innerHTML = `
+    <div class="quote-recs-head">
+      <strong>${escapeHtml(rec.host)}</strong>
+      ${rec.overall != null ? `<span class="quote-recs-score ${tone(rec.overall)}">${rec.overall}/100</span>` : ''}
+      <span class="quote-recs-meta">${rec.sitePages} page${rec.sitePages === 1 ? '' : 's'} found · closest package: ${escapeHtml(rec.packageHint)}</span>
+    </div>
+    ${rec.items.length ? `<div class="quote-recs-sub">Recommended add-ons</div><ul>${rec.items.map(li).join('')}</ul>` : '<p class="quote-recs-has">The scan found no missing add-ons.</p>'}
+    ${care && care.id !== 'none' ? `<div class="quote-recs-sub">Care plan (optional)</div><p>${escapeHtml(care.shortLabel)} · <span class="why">${escapeHtml(rec.careReason)}</span></p>` : ''}
+    ${rec.already.length ? `<p class="quote-recs-has">✓ Already on the site: ${rec.already.map(escapeHtml).join(', ')}</p>` : ''}
+    ${rec.notes.map(n => `<p class="quote-recs-note">⚠ ${escapeHtml(n)}</p>`).join('')}
+  `;
+  qRecs.hidden = false;
+}
+
+/* When quoting a lead, pre-select a saved scan of their site if their
+   email is on a business domain that matches one. */
+const FREE_MAIL = /^(gmail|googlemail|yahoo|ymail|hotmail|outlook|live|icloud|me|mweb|telkomsa|webmail|vodamail|aol|proton|protonmail)\./i;
+function matchAuditForLead(lead) {
+  const domain = (lead.email || '').split('@')[1]?.toLowerCase().trim();
+  if (!domain || FREE_MAIL.test(domain)) return null;
+  const bare = h => (h || '').toLowerCase().replace(/^www\./, '');
+  return auditList.find(a => bare(a.host) === bare(domain)) || null;
 }
 
 function updateQuote() {
@@ -506,11 +580,145 @@ function updateQuote() {
   document.getElementById('q-range').textContent =
     `Calculated range: ${qFmt(q.low)} – ${qFmt(q.high)}` + (finalTouched ? ' (custom amount in use)' : '');
 
-  document.getElementById('q-text').value = buildQuoteText(form, q, finalAmount);
+  renderQuoteDoc(form, q, finalAmount);
 }
 
+/* ── QUOTE DOCUMENT ──
+   The branded A4 quote designed in Claude Design / Canva, filled in live from
+   the calculator. Every number comes from the same calculation as the
+   breakdown, so the document can't disagree with it. */
+const qDoc     = document.getElementById('q-doc');
+const qDocWrap = document.getElementById('q-doc-wrap');
+
+/* Today as YYYY-MM-DD in the viewer's own timezone (toISOString would be UTC) */
+function todayISO() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+let quoteDateISO = todayISO();   // the date printed on the quote; fixed once a quote is saved
+
+function renderQuoteDoc(form, q, finalAmount) {
+  const B = PRICING.BUSINESS;
+  const e = escapeHtml;
+  const dateFmt = d => d.toLocaleDateString('en-ZA', { day: 'numeric', month: 'long', year: 'numeric' });
+  const today = new Date(quoteDateISO + 'T12:00:00');
+  const validUntil = new Date(today.getTime() + PRICING.QUOTE_VALID_DAYS * 86400000);
+  const weeks = `${form.urgency} week${form.urgency === 1 ? '' : 's'}`;
+
+  /* Line items: [title, note, qty, rate, amount, extra class] */
+  const items = [];
+  const perPage = q.baseAmt === form.pages * PRICING.BASE_PER_PAGE;
+  items.push([`${form.pages}-page website`,
+    `Responsive, mobile-friendly design · basic SEO setup · ${PRICING.FREE_REVISIONS} rounds of changes included`,
+    perPage ? form.pages : 1, qFmt(perPage ? PRICING.BASE_PER_PAGE : q.baseAmt), qFmt(q.baseAmt)]);
+  q.features.forEach(f => items.push([f.label, reasonFor(f.id) || f.desc, 1, qFmt(f.price), qFmt(f.price)]));
+  const extraRounds = Math.max(0, form.revisions - PRICING.FREE_REVISIONS);
+  if (extraRounds) items.push(['Extra rounds of changes', 'Beyond the rounds included above', extraRounds, qFmt(PRICING.REV_COST), qFmt(q.revAmt)]);
+  if (q.urgencyAmt > 0) items.push(['Faster delivery', `Delivered in around ${weeks} (+${Math.round(q.urgencyPct * 100)}%)`, 1, qFmt(q.urgencyAmt), qFmt(q.urgencyAmt)]);
+  if (q.discount > 0) items.push(['First-time client discount', '', 1, '-' + qFmt(q.discount), '-' + qFmt(q.discount), 'qd-neg']);
+  const adjust = finalAmount - q.low;
+  if (adjust !== 0) items.push(['Price adjustment', '', 1, (adjust < 0 ? '-' : '') + qFmt(Math.abs(adjust)), (adjust < 0 ? '-' : '') + qFmt(Math.abs(adjust)), adjust < 0 ? 'qd-neg' : '']);
+  const care = PRICING.CARE_PLANS.find(c => c.id === q.careId);
+  if (q.carePrice > 0) items.push([`${care.shortLabel} plan <span>(optional, monthly)</span>`, care.desc, 1, `${qFmt(q.carePrice)} / mo`, `${qFmt(q.carePrice)} / mo`, '', true]);
+
+  const row = ([title, note, qty, rate, amount, cls = '', rawTitle = false]) => `
+    <tr class="${cls}">
+      <td><div class="qd-item">${rawTitle ? title : e(title)}</div>${note ? `<div class="qd-desc">${e(note)}</div>` : ''}</td>
+      <td>${qty}</td><td>${rate}</td><td>${amount}</td>
+    </tr>`;
+
+  const contactLine = [form.email, form.phone].filter(Boolean).map(e).join(' · ');
+  const check = quoteRec && quoteRec.findings.length ? `
+    <div class="qd-check">
+      <div class="qd-check-head"><span class="qd-label">Website check: ${e(quoteRec.host)}</span>
+        ${quoteRec.overall != null ? `<span class="qd-check-score">${quoteRec.overall}/100</span>` : ''}</div>
+      <div class="qd-muted">What's holding the current site back:</div>
+      <ul>${quoteRec.findings.slice(0, 3).map(f => `<li>${e(f.problem)}</li>`).join('')}</ul>
+    </div>` : '';
+
+  const bank = B.bank || {};
+  const hasBank = bank.bank || bank.accountName || bank.accountNumber;
+  const ref = e(form.number || '');
+  const payment = hasBank ? `
+      <div class="qd-kv"><span>Bank</span><span>${e(bank.bank)}</span></div>
+      <div class="qd-kv"><span>Account name</span><span>${e(bank.accountName)}</span></div>
+      <div class="qd-kv"><span>Account number</span><span>${e(bank.accountNumber)}</span></div>
+      <div class="qd-kv"><span>Branch code</span><span>${e(bank.branchCode)}</span></div>
+      <div class="qd-kv"><span>Reference</span><span>${ref}</span></div>`
+    : `<div>Payment is by EFT.</div><div class="qd-muted">Banking details are sent once you accept this quote${ref ? `. Please use <strong>${ref}</strong> as your reference` : ''}.</div>`;
+
+  qDoc.innerHTML = `
+    <header class="qd-top">
+      <div class="qd-brand">
+        <img src="quote-logo.png" alt="${e(B.name)}">
+        <div class="qd-tagline">Websites That Elevate Your Business</div>
+      </div>
+      <div class="qd-title"><strong>QUOTE</strong>${form.number ? `<div class="qd-no">No. ${e(form.number)}</div>` : ''}</div>
+    </header>
+    <div class="qd-bar"></div>
+    <div class="qd-body">
+      <div class="qd-cols">
+        <div class="qd-stack">
+          <div class="qd-label">Prepared for</div>
+          <div class="qd-client">${e(form.client || form.business || 'Client')}</div>
+          ${form.client && form.business ? `<div>${e(form.business)}</div>` : ''}
+          ${contactLine ? `<div class="qd-muted">${contactLine}</div>` : ''}
+          ${form.town ? `<div class="qd-muted">${e(form.town)}</div>` : ''}
+        </div>
+        <div class="qd-stack loose">
+          <div class="qd-kv ruled"><span>Quote date</span><span>${dateFmt(today)}</span></div>
+          <div class="qd-kv ruled"><span>Valid until</span><span>${dateFmt(validUntil)}</span></div>
+          <div class="qd-kv ruled"><span>Project</span><span>${e(form.project || 'Website design & build')}</span></div>
+          <div class="qd-kv"><span>Estimated timeline</span><span style="font-weight:600">${weeks}</span></div>
+        </div>
+      </div>
+      ${check}
+      <table class="qd-table">
+        <thead><tr><th>Description</th><th style="width:48px">Qty</th><th style="width:96px">Rate</th><th style="width:104px">Amount</th></tr></thead>
+        <tbody>${items.map(row).join('')}</tbody>
+      </table>
+      <div class="qd-totals"><div>
+        ${q.carePrice > 0 ? `<div class="qd-kv"><span>Monthly, from launch (optional)</span><span>${qFmt(q.carePrice)} / mo</span></div>` : ''}
+        <div class="qd-grand"><span>Once-off total</span><span>${qFmt(finalAmount)}</span></div>
+      </div></div>
+      <div class="qd-cols qd-terms">
+        <div class="qd-stack loose">
+          <div class="qd-label">Terms</div>
+          <div>No deposit needed.</div>
+          <div>Full payment is due within 7 days of the site going live.</div>
+          <div>Rounds of changes are included as listed above.</div>
+          <div>Prices are in South African Rand (ZAR).</div>
+          <div class="qd-muted">Timelines depend on content and feedback being supplied on time.</div>
+        </div>
+        <div class="qd-stack loose">
+          <div class="qd-label">Payment details</div>
+          ${payment}
+        </div>
+      </div>
+      <footer class="qd-foot">
+        <div class="qd-cols qd-sign"><div>Client signature (accepted)</div><div>Date</div></div>
+        <div class="qd-contact">
+          <span>${e(B.website.replace(/^www\./, ''))}</span><span>${e(B.email)}</span><span>${e(B.phone)}</span><span>${e(B.social || '')}</span>
+        </div>
+      </footer>
+    </div>`;
+  fitQuoteDoc();
+}
+
+/* Scale the 794px-wide page down to whatever width the panel has */
+function fitQuoteDoc() {
+  const w = qDocWrap.clientWidth;
+  if (!w) return;
+  const scale = Math.min(1, w / 794);
+  qDoc.style.transform = `scale(${scale})`;
+  qDocWrap.style.height = `${qDoc.offsetHeight * scale}px`;
+}
+const docObserver = new ResizeObserver(fitQuoteDoc);
+docObserver.observe(qDocWrap);
+docObserver.observe(qDoc);
+
 /* Any input change recalculates */
-['q-client', 'q-phone', 'q-pages', 'q-revisions', 'q-urgency', 'q-care', 'q-discount'].forEach(id => {
+['q-client', 'q-business', 'q-phone', 'q-email', 'q-town', 'q-project', 'q-number', 'q-pages', 'q-revisions', 'q-urgency', 'q-care', 'q-discount'].forEach(id => {
   const el = document.getElementById(id);
   el.addEventListener('input', updateQuote);
   el.addEventListener('change', updateQuote);
@@ -524,42 +732,250 @@ document.querySelectorAll('#q-features input').forEach(cb => {
 qFinal.addEventListener('input', () => { finalTouched = true; updateQuote(); });
 qResetBtn.addEventListener('click', () => { finalTouched = false; updateQuote(); });
 
-document.getElementById('q-copy').addEventListener('click', async () => {
-  const btn = document.getElementById('q-copy');
-  const text = document.getElementById('q-text').value;
-  try {
-    await navigator.clipboard.writeText(text);
-  } catch {
-    document.getElementById('q-text').select();
-    document.execCommand('copy');
-  }
-  const original = btn.textContent;
-  btn.textContent = 'Copied ✓';
-  setTimeout(() => { btn.textContent = original; }, 1800);
+document.getElementById('q-print').addEventListener('click', () => window.print());
+
+/* Printing (button or Ctrl+P): name the PDF after the quote, and shrink a
+   long quote just enough to keep it on one A4 page. */
+let titleBeforePrint = null;
+window.addEventListener('beforeprint', () => {
+  const form = readQuoteForm();
+  titleBeforePrint = document.title;
+  document.title = ['Elevate Quote', form.number, form.business || form.client].filter(Boolean).join(' - ');
+  const h = qDoc.offsetHeight;
+  if (h > 1123 && h < 1123 * 1.35) qDoc.style.zoom = String(1122 / h);
+});
+window.addEventListener('afterprint', () => {
+  if (titleBeforePrint) document.title = titleBeforePrint;
+  qDoc.style.zoom = '';
 });
 
-document.getElementById('q-whatsapp').addEventListener('click', () => {
-  const phone = document.getElementById('q-phone').value.trim();
-  const text  = document.getElementById('q-text').value;
-  const num   = toWhatsAppNumber(phone);
-  const base  = num ? `https://wa.me/${num}` : 'https://wa.me/';
-  window.open(`${base}?text=${encodeURIComponent(text)}`, '_blank');
-});
+/* ══════════════════════════════════════════
+   SAVED QUOTES
+   Each quote is stored in Firestore ("quotes", admin-only) with a status
+   of Draft / Sent / Accepted / Declined and, when it came from a lead, a
+   link back to that lead. Marking one Accepted marks the lead Won at the
+   quote's total, so Revenue Won stays correct without retyping amounts.
+   The agreed total is saved as typed, so reopening a quote later can't
+   change its price even if pricing.js changes.
+══════════════════════════════════════════ */
+const qSave      = document.getElementById('q-save');
+const qStatus    = document.getElementById('q-status');
+const qNumber    = document.getElementById('q-number');
+const qSaveMsg   = document.getElementById('q-save-msg');
+const qDocLabel  = document.getElementById('q-doc-label');
+const qSavedList = document.getElementById('q-saved-list');
+let allQuotes      = [];
+let quotesUnsub    = null;
+let quotesLoaded   = false;
+let currentQuoteId = null;   // null = a new quote that hasn't been saved yet
+let quoteLeadId    = '';     // lead this quote is for, if any
+let openToken      = 0;      // bumped whenever the form is replaced, so a slow report load can't land on the wrong quote
+let numberEdited   = false;  // true once the number is typed by hand or belongs to a saved quote
 
-document.getElementById('q-print').addEventListener('click', () => {
-  document.getElementById('print-quote-output').textContent = document.getElementById('q-text').value;
-  window.print();
-});
-
-/* 082 536 8312 / +27 82 536 8312 / 2782... all become 2782... */
-function toWhatsAppNumber(raw) {
-  const digits = String(raw || '').replace(/\D/g, '');
-  if (!digits) return '';
-  if (digits.startsWith('27')) return digits;
-  if (digits.startsWith('0'))  return '27' + digits.slice(1);
-  return '27' + digits;
+function loadQuotes() {
+  if (quotesUnsub) quotesUnsub();
+  quotesUnsub = onSnapshot(collection(db, 'quotes'), snap => {
+    allQuotes = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    allQuotes.sort((a, b) => (b.updatedAt?.seconds || 0) - (a.updatedAt?.seconds || 0));
+    quotesLoaded = true;
+    qSave.disabled = false;
+    if (!currentQuoteId && !numberEdited) { qNumber.value = nextQuoteNumber(); updateQuote(); }
+    renderSavedQuotes();
+    renderLeads(); // lead cards show their latest quote
+  }, err => {
+    console.error('Could not load quotes:', err);
+    qSavedList.innerHTML = `<p class="quote-saved-empty">Couldn't load saved quotes: ${escapeHtml(err.message)}</p>`;
+  });
+}
+function stopQuotes() {
+  if (quotesUnsub) { quotesUnsub(); quotesUnsub = null; }
+  allQuotes = []; quotesLoaded = false; currentQuoteId = null; quoteLeadId = ''; numberEdited = false;
+  qSave.disabled = true;
 }
 
+/* EWD-0001, EWD-0002, … one past the highest number used so far */
+function nextQuoteNumber() {
+  const max = allQuotes.reduce((m, q) => {
+    const n = /^EWD-(\d+)$/.exec(q.number || '');
+    return n ? Math.max(m, Number(n[1])) : m;
+  }, 0);
+  return 'EWD-' + String(max + 1).padStart(4, '0');
+}
+const latestQuoteForLead = leadId => allQuotes.find(q => q.leadId === leadId) || null;
+
+qNumber.addEventListener('input', () => { numberEdited = true; });
+qStatus.addEventListener('change', () => { qSaveMsg.hidden = true; });
+
+let saveMsgTimer;
+function showSaveMsg(text, isError = false) {
+  qSaveMsg.textContent = text;
+  qSaveMsg.classList.toggle('error', isError);
+  qSaveMsg.hidden = false;
+  clearTimeout(saveMsgTimer);
+  saveMsgTimer = setTimeout(() => { qSaveMsg.hidden = true; }, 8000);
+}
+function updateDocLabel() {
+  qDocLabel.textContent = currentQuoteId ? 'Quote document · saved' : 'Quote document · not saved yet';
+}
+
+/* Back to a blank quote with the standard starting values */
+function resetQuoteForm() {
+  ['q-client', 'q-business', 'q-phone', 'q-email', 'q-town', 'q-project'].forEach(id => { document.getElementById(id).value = ''; });
+  document.getElementById('q-pages').value = 3;
+  document.getElementById('q-revisions').value = PRICING.FREE_REVISIONS;
+  document.getElementById('q-urgency').value = 4;
+  document.querySelectorAll('#q-features input').forEach(cb => { cb.checked = false; cb.closest('.quote-feature').classList.remove('on'); });
+  document.getElementById('q-care').value = 'none';
+  document.getElementById('q-discount').checked = false;
+  currentQuoteId = null; quoteLeadId = ''; numberEdited = false; finalTouched = false; openToken++;
+  quoteDateISO = todayISO();
+  qStatus.value = 'Draft';
+  qNumber.value = quotesLoaded ? nextQuoteNumber() : '';
+  quoteRec = null; qRecs.hidden = true; qReport.value = ''; qReportUse.disabled = true;
+  qSaveMsg.hidden = true;
+  updateDocLabel();
+  updateQuote();
+  renderSavedQuotes();
+}
+
+function openQuote(sq) {
+  const token = ++openToken;
+  const set = (id, v) => { document.getElementById(id).value = v ?? ''; };
+  set('q-client', sq.client); set('q-business', sq.business); set('q-phone', sq.phone); set('q-email', sq.email);
+  set('q-town', sq.town); set('q-project', sq.project); set('q-pages', sq.pages); set('q-revisions', sq.revisions);
+  set('q-urgency', sq.urgency); set('q-care', sq.carePlanId);
+  document.getElementById('q-discount').checked = !!sq.firstTimeDiscount;
+  const picked = new Set(sq.featureIds || []);
+  document.querySelectorAll('#q-features input').forEach(cb => {
+    cb.checked = picked.has(cb.value);
+    cb.closest('.quote-feature').classList.toggle('on', cb.checked);
+  });
+  currentQuoteId = sq.id; quoteLeadId = sq.leadId || ''; numberEdited = true;
+  quoteDateISO = sq.quoteDate || todayISO();
+  qNumber.value = sq.number;
+  qStatus.value = sq.status;
+  quoteRec = null; qRecs.hidden = true; qReport.value = ''; qReportUse.disabled = true;
+
+  // Keep the agreed total exactly as saved, even if prices have changed since.
+  const calc = PRICING.calculate(readQuoteForm());
+  finalTouched = sq.finalAmount !== calc.low;
+  qFinal.value = sq.finalAmount;
+  qSaveMsg.hidden = true;
+  updateDocLabel();
+  updateQuote();
+  renderSavedQuotes();
+
+  if (sq.reportId) {
+    auditStore.load(sq.reportId).then(report => {
+      if (token !== openToken) return;   // moved on to another quote meanwhile
+      quoteRec = recommendQuote(report);
+      qReport.value = sq.reportId; qReportUse.disabled = false;
+      renderRecommendation(quoteRec);
+      updateQuote();
+    }).catch(() => { /* the scan was deleted; the quote itself is unaffected */ });
+  }
+}
+
+async function saveQuote() {
+  if (!quotesLoaded) return;
+  const form = readQuoteForm();
+  const number = form.number || nextQuoteNumber();
+  if (allQuotes.some(x => x.number === number && x.id !== currentQuoteId)) {
+    showSaveMsg(`Quote number ${number} is already used by another quote. Change it and save again.`, true);
+    return;
+  }
+  const finalAmount = Number(qFinal.value) || 0;
+  const status = qStatus.value;
+  const data = {
+    number, status, leadId: quoteLeadId,
+    client: form.client, business: form.business, email: form.email, phone: form.phone, town: form.town, project: form.project,
+    quoteDate: quoteDateISO,
+    pages: form.pages, revisions: form.revisions, urgency: form.urgency,
+    featureIds: form.featureIds, carePlanId: form.carePlanId, firstTimeDiscount: form.firstTimeDiscount,
+    finalAmount,
+    reportId: quoteRec ? qReport.value : '', reportHost: quoteRec ? quoteRec.host : '',
+  };
+
+  qSave.disabled = true;
+  try {
+    if (currentQuoteId) {
+      await updateDoc(doc(db, 'quotes', currentQuoteId), { ...data, updatedAt: serverTimestamp() });
+    } else {
+      const ref = await addDoc(collection(db, 'quotes'), { ...data, createdAt: serverTimestamp(), updatedAt: serverTimestamp() });
+      currentQuoteId = ref.id;
+    }
+    qNumber.value = number; numberEdited = true;
+    updateDocLabel();
+    updateQuote();
+    renderSavedQuotes();
+
+    let msg = `Saved ${number}.`;
+    if (status === 'Accepted') {
+      const lead = quoteLeadId && allLeads.find(l => l.id === quoteLeadId);
+      if (lead) {
+        if (lead.status !== 'Won' || lead.dealValue !== finalAmount) {
+          await updateDoc(doc(db, 'leads', lead.id), { status: 'Won', dealValue: finalAmount });
+        }
+        msg += ` ${lead.name || 'The lead'} is marked Won at ${qFmt(finalAmount)}.`;
+      } else {
+        msg += ' No lead is linked to this quote, so Revenue Won was not changed.';
+      }
+    }
+    showSaveMsg(msg);
+  } catch (err) {
+    console.error('Saving quote failed:', err);
+    showSaveMsg(`Couldn't save: ${err.message}`, true);
+  } finally {
+    qSave.disabled = !quotesLoaded;
+  }
+}
+qSave.addEventListener('click', saveQuote);
+document.getElementById('q-new').addEventListener('click', resetQuoteForm);
+
+function renderSavedQuotes() {
+  if (!allQuotes.length) {
+    qSavedList.innerHTML = '<p class="quote-saved-empty">No saved quotes yet. Build one above and click Save quote.</p>';
+    return;
+  }
+  const fmtDate = iso => iso ? new Date(iso + 'T12:00:00').toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  qSavedList.innerHTML = allQuotes.map(q => `
+    <div class="saved-quote ${q.id === currentQuoteId ? 'open' : ''}" data-id="${escapeAttr(q.id)}">
+      <div><strong>${escapeHtml(q.number)}</strong><span class="sq-status ${escapeAttr(q.status)}">${escapeHtml(q.status)}</span></div>
+      <div class="sq-meta">${escapeHtml([q.business, q.client].filter(Boolean).join(' · ') || 'No name')} · ${fmtDate(q.quoteDate)}</div>
+      <div class="sq-amount">${qFmt(q.finalAmount)}</div>
+      <div class="sq-actions">
+        <button type="button" data-act="open">Open</button>
+        <button type="button" data-act="dup">Duplicate</button>
+        <button type="button" data-act="del">Delete</button>
+      </div>
+    </div>`).join('');
+}
+qSavedList.addEventListener('click', async e => {
+  const btn = e.target.closest('button[data-act]');
+  const sq = btn && allQuotes.find(q => q.id === btn.closest('.saved-quote').dataset.id);
+  if (!sq) return;
+  if (btn.dataset.act === 'open') {
+    openQuote(sq);
+    qDocWrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } else if (btn.dataset.act === 'dup') {
+    // A fresh Draft with the same contents (and lead), under the next number.
+    openQuote(sq);
+    currentQuoteId = null; numberEdited = false; quoteDateISO = todayISO();
+    qNumber.value = nextQuoteNumber(); qStatus.value = 'Draft';
+    updateDocLabel(); updateQuote(); renderSavedQuotes();
+    showSaveMsg(`Copied from ${sq.number}. Save it to keep it as a new quote.`);
+    qDocWrap.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } else if (btn.dataset.act === 'del') {
+    const ok = await showConfirm(`Delete quote ${sq.number}? This can't be undone. (If the lead was already marked Won from it, the lead stays Won.)`);
+    if (!ok) return;
+    try {
+      await deleteDoc(doc(db, 'quotes', sq.id));
+      if (currentQuoteId === sq.id) resetQuoteForm();
+    } catch (err) { showSaveMsg(`Couldn't delete: ${err.message}`, true); }
+  }
+});
+
+updateDocLabel();
 updateQuote();
 
 function renderStats() {
@@ -671,6 +1087,7 @@ function buildLeadCard(lead) {
           ${lead.phone ? ' · <a href="tel:' + escapeAttr(lead.phone) + '">' + escapeHtml(lead.phone) + '</a>' : ''}
         </div>
         ${lead.package ? '<div class="lead-package">' + escapeHtml(lead.package) + '</div>' : ''}
+        ${(() => { const sq = latestQuoteForLead(lead.id); return sq ? `<div class="lead-quote-tag">🧾 ${escapeHtml(sq.number)} · ${qFmt(sq.finalAmount)}<span class="sq-status ${escapeAttr(sq.status)}">${escapeHtml(sq.status)}</span></div>` : ''; })()}
         ${(lead.utm_source || lead.utm_medium || lead.utm_campaign) ? '<div class="lead-utm">🔗 ' + escapeHtml(lead.utm_source || '—') + ' · ' + escapeHtml(lead.utm_medium || '—') + ' · ' + escapeHtml(lead.utm_campaign || '—') + '</div>' : ''}
       </div>
       <div>
@@ -740,8 +1157,27 @@ function buildLeadCard(lead) {
     quoteChevron.classList.add('open');
     quoteToggle.setAttribute('aria-expanded', 'true');
 
+    // A lead that already has a quote reopens its latest one; use
+    // "Duplicate" in Saved quotes to make a revised copy.
+    const existing = latestQuoteForLead(lead.id);
+    if (existing) {
+      openQuote(existing);
+      quoteToggle.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+
+    resetQuoteForm();
+    quoteLeadId = lead.id;
     document.getElementById('q-client').value = lead.name || '';
     document.getElementById('q-phone').value  = lead.phone || '';
+    document.getElementById('q-email').value  = lead.email || '';
+
+    // Offer this lead's own scan if one matches their email domain, ready
+    // to apply with "Use report".
+    const match = matchAuditForLead(lead);
+    qReport.value = match ? match.id : '';
+    qReportUse.disabled = !match;
+
     if (lead.source === 'website_estimator') applyEstimatorMessageToQuote(lead.message || '');
     updateQuote();
 
