@@ -34,14 +34,30 @@ window.EWD_PRICING = {
     { id: 'social',         label: 'Social Media Links',    price: 250,  desc: 'Buttons linking to your Facebook, Instagram and more' },
   ],
 
-  /* Monthly care plans */
+  /* Care plans. On a monthly plan Website Care is included and Business
+     Care is an upgrade (MONTHLY.CARE_UPGRADE). The standalone prices
+     below apply only to sites paid for once-off. */
   CARE_PLANS: [
     { id: 'none',          label: 'No care plan',            shortLabel: 'No thanks',              price: 0,   desc: "I'll sort hosting and updates myself, or decide later" },
     { id: 'website_care',  label: 'Website Care — R299/mo',  shortLabel: 'Website Care',           price: 299, desc: 'Hosting, SSL, backups, security updates & minor content changes' },
     { id: 'business_care', label: 'Business Care — R499/mo', shortLabel: 'Business Care',          price: 499, desc: 'Everything in Website Care, plus priority support & monthly updates' },
   ],
 
-  /* Headline packages (display only — the estimator prices per page) */
+  /* Monthly plans: the build spread out, with Website Care included.
+     The monthly price follows the package anchors (once-off price ->
+     monthly price) in a straight line between them, rounded up to end
+     in 9, never below FLOOR, and above the last anchor it keeps rising
+     at the same rate as the last stretch. */
+  MONTHLY: {
+    TERM_MONTHS:   12,       // minimum term; the site is the client's after this many payments
+    ANCHORS:       [[2999, 299], [5999, 499], [9999, 799]],
+    FLOOR:         299,
+    INCLUDED_CARE: 'website_care',
+    CARE_UPGRADE:  200,      // Business Care on a monthly plan (the R299 -> R499 gap)
+  },
+
+  /* Headline packages (display only — the estimator prices per page).
+     Each one's monthly price is filled in below from MONTHLY.ANCHORS. */
   PACKAGES: [
     { label: 'Starter',      price: 2999 },
     { label: 'Professional', price: 5999 },
@@ -76,6 +92,34 @@ window.EWD_PRICING.fmt = function (n) {
   return 'R' + Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 };
 
+/* Monthly price for a build of `buildTotal` Rand (before any first-time
+   discount, which is credited against the first payments instead).
+   Business Care adds the upgrade; any other care id means the included
+   Website Care. */
+window.EWD_PRICING.monthlyFor = function (buildTotal, careId) {
+  const M = window.EWD_PRICING.MONTHLY;
+  const A = M.ANCHORS;
+  const total = Math.max(0, Number(buildTotal) || 0);
+
+  let raw;
+  if (total <= A[0][0]) {
+    raw = A[0][1];
+  } else {
+    // The segment the total falls in, or the last one when it's past the end
+    let i = 1;
+    while (i < A.length - 1 && total > A[i][0]) i++;
+    const [x0, y0] = A[i - 1], [x1, y1] = A[i];
+    raw = y0 + (total - x0) * (y1 - y0) / (x1 - x0);
+  }
+
+  // Round up to the next price ending in 9 (the epsilon absorbs float noise,
+  // so an exact anchor like 499 stays 499 rather than becoming 509)
+  const base = Math.max(M.FLOOR, Math.ceil((raw + 1 - 1e-6) / 10) * 10 - 1);
+  return base + (careId === 'business_care' ? M.CARE_UPGRADE : 0);
+};
+
+window.EWD_PRICING.PACKAGES.forEach(p => { p.monthly = window.EWD_PRICING.monthlyFor(p.price); });
+
 /* The one calculation both the public estimator and the manager app use.
    Takes the raw selections, returns every line of the breakdown. */
 window.EWD_PRICING.calculate = function (opts) {
@@ -84,7 +128,11 @@ window.EWD_PRICING.calculate = function (opts) {
   const revisions  = Number(opts.revisions) || 0;
   const urgency    = Number(opts.urgency) || 5;
   const featureIds = opts.featureIds || [];
-  const carePlanId = opts.carePlanId || 'none';
+  const payMode    = opts.payMode === 'once' ? 'once' : 'monthly';
+  // Care is part of every monthly plan, so "none" means the included plan
+  const carePlanId = payMode === 'monthly' && (!opts.carePlanId || opts.carePlanId === 'none')
+    ? P.MONTHLY.INCLUDED_CARE
+    : (opts.carePlanId || 'none');
   const applyDiscount = !!opts.firstTimeDiscount;
 
   const baseAmt = Math.max(P.BASE_FLOOR, pages * P.BASE_PER_PAGE);
@@ -97,19 +145,33 @@ window.EWD_PRICING.calculate = function (opts) {
   const urgencyPct = P.URGENCY_MULT[urgency] || 0;
   const urgencyAmt = subtotal * urgencyPct;
 
-  const discount = applyDiscount ? P.FIRST_CLIENT_DISCOUNT : 0;
-  const total    = Math.max(0, subtotal + urgencyAmt - discount);
+  const discount   = applyDiscount ? P.FIRST_CLIENT_DISCOUNT : 0;
+  const buildTotal = subtotal + urgencyAmt;
+  const total      = Math.max(0, buildTotal - discount);
 
   const care = P.CARE_PLANS.find(c => c.id === carePlanId) || P.CARE_PLANS[0];
 
+  /* Monthly plan: priced on the build before the discount; the discount
+     is credited against the first payments instead of cutting the price. */
+  const perMonth = P.monthlyFor(buildTotal, care.id);
+  const term     = P.MONTHLY.TERM_MONTHS;
+
   return {
-    pages, revisions, urgency,
+    pages, revisions, urgency, payMode,
     baseAmt, revAmt, featureAmt, urgencyAmt, urgencyPct, discount,
     features,
+    buildTotal: Math.round(buildTotal),
     low:  Math.round(total),
     high: Math.round(total * P.HIGH_MULT),
     carePrice: care.price,
     careLabel: care.shortLabel,
     careId: care.id,
+    monthly: {
+      perMonth,
+      term,
+      careUpgrade: care.id === 'business_care' ? P.MONTHLY.CARE_UPGRADE : 0,
+      discountCredit: discount,
+      contractTotal: Math.max(0, perMonth * term - discount),
+    },
   };
 };

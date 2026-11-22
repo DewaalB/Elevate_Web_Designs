@@ -20,7 +20,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Outfit:wght@300;400;500;600;700&family=Sora:wght@400;600;700&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="admin.css?v=71b15af5d6">
+  <link rel="stylesheet" href="admin.css?v=c72db84c54">
 </head>
 <body>
 
@@ -168,6 +168,13 @@
 
               <div class="quote-row">
                 <div class="quote-field">
+                  <label for="q-pay">Payment</label>
+                  <select id="q-pay">
+                    <option value="monthly">Monthly (12-month minimum)</option>
+                    <option value="once">Once-off</option>
+                  </select>
+                </div>
+                <div class="quote-field">
                   <label for="q-care">Care plan</label>
                   <select id="q-care"></select>
                 </div>
@@ -175,7 +182,7 @@
 
               <label class="quote-check">
                 <input type="checkbox" id="q-discount">
-                First-time client discount (R500 off)
+                First-time client discount (R500 off, or credited on monthly)
               </label>
             </div>
 
@@ -184,11 +191,20 @@
 
               <div class="quote-final">
                 <div class="quote-final-label">
-                  Quote this amount
+                  <span id="q-final-label">Quote this amount</span>
                   <button type="button" class="quote-reset" id="q-reset" hidden title="Reset to calculated amount">↺ reset</button>
                 </div>
                 <div class="quote-final-input">
                   <span>R</span><input type="number" id="q-final" inputmode="numeric" min="0" step="50">
+                </div>
+              </div>
+              <div class="quote-final" id="q-monthly-row">
+                <div class="quote-final-label">
+                  Monthly payment
+                  <button type="button" class="quote-reset" id="q-monthly-reset" hidden title="Reset to calculated monthly">↺ reset</button>
+                </div>
+                <div class="quote-final-input">
+                  <span>R</span><input type="number" id="q-monthly" inputmode="numeric" min="0" step="10"><span>/mo</span>
                 </div>
               </div>
               <p class="quote-range" id="q-range"></p>
@@ -281,7 +297,7 @@
     </div>
   </div>
 
-  <script src="pricing.js?v=70e90a2f6b"></script>
-  <script type="module" src="admin.js?v=4d4c2df02e"></script>
+  <script src="pricing.js?v=31e323913f"></script>
+  <script type="module" src="admin.js?v=44a90c22ec"></script>
 </body>
 </html>

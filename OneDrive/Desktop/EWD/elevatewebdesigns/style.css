@@ -344,6 +344,15 @@ section { padding:6rem 6%; }
 .service-card h3 { font-family:'Bebas Neue',sans-serif; font-size:1.3rem; letter-spacing:1px; margin-bottom:0.7rem; }
 .service-card p { font-size:0.88rem; color:rgba(255,255,255,0.5); line-height:1.65; font-weight:300; }
 
+/* "Every build includes" — the quality promises that apply to everything
+   above, kept as one compact strip rather than four more cards. */
+.build-includes { margin-top:1.5rem; display:flex; align-items:center; gap:1.5rem 2rem; flex-wrap:wrap; }
+.build-includes-title { font-size:0.72rem; font-weight:600; letter-spacing:2px; text-transform:uppercase; color:var(--cyan); flex-shrink:0; }
+.build-includes-list { list-style:none; display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:1rem 1.5rem; flex:1; min-width:0; }
+.build-includes-list li { display:flex; align-items:flex-start; gap:0.6rem; font-size:0.82rem; color:rgba(255,255,255,0.55); line-height:1.45; font-weight:300; }
+.build-includes-list strong { color:rgba(255,255,255,0.85); font-weight:500; }
+.build-includes-list svg { width:18px; height:18px; flex-shrink:0; margin-top:1px; stroke:var(--cyan); fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+
 #portfolio { background: var(--navy); overflow:hidden; }
 .portfolio-intro { display:flex; justify-content:space-between; align-items:flex-end; margin-bottom:3rem; flex-wrap:wrap; gap:1rem; }
 .portfolio-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; }
@@ -450,7 +459,14 @@ section { padding:6rem 6%; }
 .plan-price { font-family:'Bebas Neue',sans-serif; font-size:3.5rem; letter-spacing:1px; line-height:1; margin-bottom:0.2rem; }
 .plan-price sup { font-size:1.5rem; vertical-align:top; margin-top:0.6rem; display:inline-block; }
 .plan-price.accent-price { color:var(--cyan); text-shadow:0 0 20px rgba(0,212,255,0.3); }
-.plan-period { font-size:0.8rem; color:var(--gray); margin-bottom:2rem; }
+.plan-per { font-size:1.4rem; color:var(--gray); letter-spacing:0.5px; margin-left:2px; }
+.plan-period { font-size:0.8rem; color:var(--gray); margin-bottom:0.75rem; }
+.plan-once {
+  font-size:0.78rem; color:rgba(255,255,255,0.55); line-height:1.45; font-weight:300;
+  padding:0.55rem 0.75rem; margin-bottom:1.75rem;
+  background:rgba(0,212,255,0.04); border:1px dashed rgba(0,212,255,0.18); border-radius:6px;
+}
+.plan-once strong { color:rgba(255,255,255,0.85); font-weight:500; }
 .plan-features { list-style:none; display:flex; flex-direction:column; gap:0.8rem; margin-bottom:2rem; }
 .plan-features li { font-size:0.88rem; color:rgba(255,255,255,0.7); display:flex; align-items:center; gap:10px; font-weight:300; }
 .check { width:18px; height:18px; background:rgba(0,212,255,0.12); border-radius:50%; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
@@ -482,11 +498,30 @@ section { padding:6rem 6%; }
 .subsection-sub { font-size:0.92rem; color:rgba(255,255,255,0.5); max-width:480px; line-height:1.6; font-weight:300; margin-bottom:2rem; }
 .swipe-hint { display:none; text-align:center; font-size:0.75rem; color:var(--gray); margin-top:0.75rem; }
 
-.care-grid { max-width:760px; margin:0 auto; }
-/* Care plan cards sit inside the merged Pricing section as a supporting
-   add-on, not a second full pitch — a shorter card keeps that distinction. */
-.care-grid .price-card { padding:1.75rem 1.75rem; }
-.care-grid .plan-features { display:grid; grid-template-columns:1fr 1fr; column-gap:1rem; row-gap:0.6rem; margin-bottom:1.5rem; }
+/* What every monthly plan includes — replaces the separate care-plan
+   cards, since care is now part of the monthly price. */
+.care-included {
+  margin-top:1.5rem; padding:1.25rem 1.5rem;
+  background:var(--navy); border:1px solid rgba(0,212,255,0.12); border-left:3px solid var(--cyan); border-radius:10px;
+}
+.care-included-head { display:flex; align-items:center; gap:0.6rem; margin-bottom:0.5rem; font-size:0.95rem; }
+.care-included-head svg { width:20px; height:20px; flex-shrink:0; stroke:var(--cyan); fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.care-included p { font-size:0.85rem; color:rgba(255,255,255,0.6); line-height:1.6; font-weight:300; }
+.care-included-upgrade { margin-top:0.5rem; }
+.care-included-upgrade strong { color:var(--cyan); font-weight:500; }
+
+/* Custom builds — web apps, portals, booking systems, stores */
+.custom-build {
+  margin-top:1.5rem; padding:2rem;
+  display:grid; grid-template-columns:1fr auto; gap:1.5rem 3rem; align-items:center;
+  background:linear-gradient(135deg, var(--navy-light), var(--navy));
+  border:1px solid rgba(0,212,255,0.25); border-radius:12px;
+}
+.custom-build-title { font-family:'Bebas Neue',sans-serif; font-size:clamp(1.6rem,3vw,2.2rem); letter-spacing:1px; line-height:1.1; margin:0.75rem 0 0.4rem; }
+.custom-build-text p { font-size:0.92rem; color:rgba(255,255,255,0.6); line-height:1.6; font-weight:300; max-width:560px; }
+.custom-build-side { text-align:center; min-width:220px; }
+.custom-build-price { font-family:'Bebas Neue',sans-serif; font-size:2.2rem; letter-spacing:1px; line-height:1; color:var(--cyan); }
+.custom-build-note { font-size:0.8rem; color:var(--gray); margin:0.3rem 0 1rem; }
 
 #about { background:var(--navy); }
 .about-grid { display:grid; grid-template-columns:1fr 1fr; gap:6rem; align-items:center; }
@@ -641,6 +676,9 @@ input[type=range].est-range::-moz-range-thumb {
 /* Care plan picker — same visual language as feature-toggle, but a
    single-select group (radio behaviour) rather than independent checkboxes. */
 .care-grid { display: flex; flex-direction: column; gap: 0.6rem; }
+/* Pay monthly / once-off — two radio cards side by side, same look as the care picker */
+.pay-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; margin-bottom: 1.1rem; }
+.est-care-sub { margin-top: 0; margin-bottom: 0.75rem; }
 .care-toggle {
   position: relative;
   display: flex; align-items: flex-start; gap: 10px;
@@ -664,6 +702,8 @@ input[type=range].est-range::-moz-range-thumb {
   border-radius: 8px;
 }
 .est-care-line strong { color: var(--cyan); font-family: 'Bebas Neue', sans-serif; font-size: 1rem; letter-spacing: 0.5px; }
+/* display:flex above would otherwise override the hidden attribute */
+.est-care-line[hidden] { display: none; }
 
 .est-result {
   position: sticky; top: 100px;
@@ -685,6 +725,9 @@ input[type=range].est-range::-moz-range-thumb {
   color: var(--cyan); text-shadow: 0 0 30px rgba(0,212,255,0.4);
   transition: all 0.4s;
 }
+.est-price-num .est-per { font-size: 1.6rem; color: rgba(0,212,255,0.75); letter-spacing: 1px; }
+.est-price-alt { font-size: 0.78rem; color: var(--gray); margin-top: 0.5rem; line-height: 1.5; }
+.est-price-alt strong { color: rgba(255,255,255,0.8); font-weight: 500; }
 .est-price-to { font-size: 0.8rem; color: var(--gray); margin-top: 0.25rem; }
 .est-price-to span { color: rgba(0,212,255,0.7); font-family: 'Bebas Neue', sans-serif; font-size: 1rem; }
 .est-breakdown { display: flex; flex-direction: column; gap: 0.6rem; }
@@ -1025,6 +1068,11 @@ img, svg, video, iframe, embed, object {
 
   /* --- Services grid — 2-column on tablet --- */
   .services-grid { grid-template-columns: 1fr 1fr; }
+  .build-includes-list { grid-template-columns: 1fr 1fr; }
+
+  /* --- Custom builds card stacks --- */
+  .custom-build { grid-template-columns: 1fr; padding: 1.5rem; }
+  .custom-build-side { text-align: left; min-width: 0; }
 
   /* --- Portfolio --- */
   .portfolio-intro { gap: 0.75rem; }
@@ -1120,7 +1168,11 @@ img, svg, video, iframe, embed, object {
   .price-card { padding: 1.5rem 1.25rem; }
   .pricing-grid .plan-features { display: grid; grid-template-columns: 1fr 1fr; column-gap: 1rem; row-gap: 0.5rem; margin-bottom: 1.25rem; }
   .plan-desc { margin-bottom: 0.5rem; }
-  .plan-period { margin-bottom: 1rem; }
+  .plan-period { margin-bottom: 0.6rem; }
+  .plan-once { margin-bottom: 1.1rem; }
+  .care-included { padding: 1rem 1.1rem; }
+  .build-includes { gap: 0.9rem; }
+  .build-includes-list { gap: 0.75rem 1rem; }
   .pricing-subsection { margin-top: 1.5rem; padding-top: 1.25rem; }
   .subsection-sub { margin-bottom: 1.25rem; }
 

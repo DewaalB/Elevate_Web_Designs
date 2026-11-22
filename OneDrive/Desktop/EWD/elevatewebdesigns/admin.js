@@ -404,9 +404,34 @@ document.getElementById('q-features').innerHTML = PRICING.FEATURES.map(f => `
   </label>
 `).join('');
 
-document.getElementById('q-care').innerHTML = PRICING.CARE_PLANS.map(c =>
-  `<option value="${c.id}">${c.id === 'none' ? 'None' : `${c.shortLabel} — ${qFmt(c.price)}/mo`}</option>`
-).join('');
+const qPay          = document.getElementById('q-pay');
+const qCare         = document.getElementById('q-care');
+const qMonthly      = document.getElementById('q-monthly');
+const qMonthlyReset = document.getElementById('q-monthly-reset');
+let monthlyTouched  = false;   // true once a monthly figure is typed by hand
+
+/* Care plan options follow the payment choice: Website Care is included in
+   every monthly plan and Business Care is an upgrade; once-off keeps the
+   standalone plans. Keeps `selected` (default: the current pick) when it's
+   still an option, otherwise falls back to the first one. */
+function renderCareSelect(selected) {
+  const M = PRICING.MONTHLY;
+  const monthly = qPay.value === 'monthly';
+  const want = selected ?? qCare.value;
+  qCare.innerHTML = PRICING.CARE_PLANS
+    .filter(c => !monthly || c.id !== 'none')
+    .map(c => `<option value="${c.id}">${monthly
+      ? (c.id === M.INCLUDED_CARE ? `${c.shortLabel} — included` : `${c.shortLabel} — +${qFmt(M.CARE_UPGRADE)}/mo`)
+      : (c.id === 'none' ? 'None' : `${c.shortLabel} — ${qFmt(c.price)}/mo`)}</option>`)
+    .join('');
+  qCare.value = [...qCare.options].some(o => o.value === want) ? want : qCare.options[0].value;
+}
+renderCareSelect(PRICING.MONTHLY.INCLUDED_CARE);
+
+/* On monthly the first-time discount is a credit against the first
+   payments, not a cut in price, so the monthly figure is based on the
+   final amount with the discount added back. */
+const monthlyFromFinal = (q, finalAmount) => PRICING.monthlyFor(finalAmount + q.discount, q.careId);
 
 /* Pre-fills the quote calculator from an estimator-sourced lead's saved
    message (script.js builds that text in a consistent, parseable shape —
@@ -419,6 +444,11 @@ function applyEstimatorMessageToQuote(message) {
   const urgency   = message.match(/Timeline:\s*(\d+)\s*week/);
   const features  = message.match(/Extra features:\s*(.+)/);
   const care      = message.match(/Care plan:\s*([^(\n]+)/);
+  const pay       = message.match(/Payment:\s*(Monthly|Once-off)/i);
+
+  // Estimates sent before monthly plans existed were all once-off
+  qPay.value = pay && /monthly/i.test(pay[1]) ? 'monthly' : 'once';
+  renderCareSelect(qPay.value === 'once' ? 'none' : undefined);   // the Care plan line below overrides this
 
   if (pages)     document.getElementById('q-pages').value     = pages[1];
   if (revisions) document.getElementById('q-revisions').value = revisions[1];
@@ -437,7 +467,7 @@ function applyEstimatorMessageToQuote(message) {
   if (care) {
     const wanted = care[1].trim().toLowerCase();
     const plan = PRICING.CARE_PLANS.find(c => c.shortLabel.toLowerCase() === wanted);
-    if (plan) document.getElementById('q-care').value = plan.id;
+    if (plan) renderCareSelect(plan.id);
   }
 }
 
@@ -454,7 +484,8 @@ function readQuoteForm() {
     revisions:  Number(document.getElementById('q-revisions').value) || 0,
     urgency:    Number(document.getElementById('q-urgency').value) || 4,
     featureIds: [...document.querySelectorAll('#q-features input:checked')].map(i => i.value),
-    carePlanId: document.getElementById('q-care').value,
+    carePlanId: qCare.value,
+    payMode:    qPay.value,
     firstTimeDiscount: document.getElementById('q-discount').checked,
   };
 }
@@ -519,7 +550,7 @@ function applyRecommendation(rec) {
     cb.checked = ticked.has(cb.value);
     cb.closest('.quote-feature').classList.toggle('on', cb.checked);
   });
-  document.getElementById('q-care').value = rec.carePlanId;
+  renderCareSelect(rec.carePlanId);
   const business = document.getElementById('q-business');
   if (!business.value.trim()) business.value = rec.host;
   const project = document.getElementById('q-project');
@@ -533,14 +564,21 @@ function renderRecommendation(rec) {
   const li = i => `<li><span class="tag ${i.recommended ? 'rec' : 'opt'}">${i.recommended ? 'Added' : 'Optional'}</span>
     <span><strong>${escapeHtml(i.label)}</strong> ${qFmt(i.price)} <span class="why">· ${escapeHtml(i.reason)}</span></span></li>`;
   const care = PRICING.CARE_PLANS.find(c => c.id === rec.carePlanId);
+  const monthly = qPay.value === 'monthly';
+  const pkgPrice = rec.packageMonthly ? ` (${qFmt(rec.packageMonthly)}/mo)` : '';
+  // Website Care comes with every monthly plan, so only Business Care is worth calling out there
+  const careNote = !care || care.id === 'none' || (monthly && care.id === PRICING.MONTHLY.INCLUDED_CARE) ? ''
+    : monthly
+      ? `<div class="quote-recs-sub">Care upgrade (optional)</div><p>${escapeHtml(care.shortLabel)} +${qFmt(PRICING.MONTHLY.CARE_UPGRADE)}/mo · <span class="why">${escapeHtml(rec.careReason)}</span></p>`
+      : `<div class="quote-recs-sub">Care plan (optional)</div><p>${escapeHtml(care.shortLabel)} · <span class="why">${escapeHtml(rec.careReason)}</span></p>`;
   qRecs.innerHTML = `
     <div class="quote-recs-head">
       <strong>${escapeHtml(rec.host)}</strong>
       ${rec.overall != null ? `<span class="quote-recs-score ${tone(rec.overall)}">${rec.overall}/100</span>` : ''}
-      <span class="quote-recs-meta">${rec.sitePages} page${rec.sitePages === 1 ? '' : 's'} found · closest package: ${escapeHtml(rec.packageHint)}</span>
+      <span class="quote-recs-meta">${rec.sitePages} page${rec.sitePages === 1 ? '' : 's'} found · closest package: ${escapeHtml(rec.packageHint)}${pkgPrice}</span>
     </div>
     ${rec.items.length ? `<div class="quote-recs-sub">Recommended add-ons</div><ul>${rec.items.map(li).join('')}</ul>` : '<p class="quote-recs-has">The scan found no missing add-ons.</p>'}
-    ${care && care.id !== 'none' ? `<div class="quote-recs-sub">Care plan (optional)</div><p>${escapeHtml(care.shortLabel)} · <span class="why">${escapeHtml(rec.careReason)}</span></p>` : ''}
+    ${careNote}
     ${rec.already.length ? `<p class="quote-recs-has">✓ Already on the site: ${rec.already.map(escapeHtml).join(', ')}</p>` : ''}
     ${rec.notes.map(n => `<p class="quote-recs-note">⚠ ${escapeHtml(n)}</p>`).join('')}
   `;
@@ -560,6 +598,7 @@ function matchAuditForLead(lead) {
 function updateQuote() {
   const form = readQuoteForm();
   const q = PRICING.calculate(form);
+  const monthly = q.payMode === 'monthly';
 
   /* Breakdown */
   const rows = [
@@ -568,8 +607,9 @@ function updateQuote() {
     ['Extra rounds of changes', qFmt(q.revAmt), ''],
     ['Rush fee' + (q.urgencyPct ? ` (+${Math.round(q.urgencyPct * 100)}%)` : ''), qFmt(q.urgencyAmt), ''],
   ];
-  if (q.discount > 0) rows.push(['First-time client discount', '-' + qFmt(q.discount), 'discount']);
-  if (q.carePrice > 0) rows.push([q.careLabel, qFmt(q.carePrice) + '/mo', 'care']);
+  if (q.discount > 0) rows.push([monthly ? 'First-time credit (off first payments)' : 'First-time client discount', '-' + qFmt(q.discount), 'discount']);
+  if (monthly) rows.push([q.careLabel + (q.monthly.careUpgrade ? ' upgrade' : ''), q.monthly.careUpgrade ? `+${qFmt(q.monthly.careUpgrade)}/mo` : 'Included', 'care']);
+  else if (q.carePrice > 0) rows.push([q.careLabel, qFmt(q.carePrice) + '/mo', 'care']);
 
   document.getElementById('q-breakdown').innerHTML = rows.map(([label, val, cls]) =>
     `<div class="quote-line ${cls}"><span>${label}</span><span>${val}</span></div>`
@@ -578,14 +618,27 @@ function updateQuote() {
   /* Final amount — auto-syncs until the admin types their own figure */
   if (!finalTouched) qFinal.value = q.low;
   qResetBtn.hidden = !finalTouched;
-
   const finalAmount = Number(qFinal.value) || 0;
-  document.getElementById('q-range').textContent =
-    `Calculated range: ${qFmt(q.low)} – ${qFmt(q.high)}` + (finalTouched ? ' (custom amount in use)' : '');
 
-  renderQuoteDoc(form, q, finalAmount);
-  document.getElementById('q-sticky-total').textContent = qFmt(finalAmount);
+  /* Monthly — follows the final amount until the admin types their own figure */
+  const calcMonthly = monthlyFromFinal(q, finalAmount);
+  if (!monthlyTouched) qMonthly.value = calcMonthly;
+  qMonthlyReset.hidden = !monthlyTouched;
+  const monthlyAmount = Number(qMonthly.value) || 0;
+  document.getElementById('q-monthly-row').hidden = !monthly;
+  document.getElementById('q-final-label').textContent = monthly ? 'Build value (once-off price)' : 'Quote this amount';
+
+  document.getElementById('q-range').textContent = monthly
+    ? `Calculated: ${qFmt(calcMonthly)}/mo × ${q.monthly.term} months` + (monthlyTouched ? ' (custom monthly in use)' : '')
+    : `Calculated range: ${qFmt(q.low)} – ${qFmt(q.high)}` + (finalTouched ? ' (custom amount in use)' : '');
+
+  renderQuoteDoc(form, q, finalAmount, monthlyAmount);
+  document.querySelector('#q-sticky .qs-label').textContent = monthly ? 'Monthly' : 'Quote total';
+  document.getElementById('q-sticky-total').textContent = monthly ? `${qFmt(monthlyAmount)}/mo` : qFmt(finalAmount);
 }
+
+/* "R499/mo" or "R5,999", for saved-quote lists and lead cards */
+const quoteAmountText = sq => sq.payMode === 'monthly' ? `${qFmt(sq.monthlyAmount || 0)}/mo` : qFmt(sq.finalAmount);
 
 /* ── QUOTE DOCUMENT ──
    The branded A4 quote designed in Claude Design / Canva, filled in live from
@@ -601,8 +654,10 @@ function todayISO() {
 }
 let quoteDateISO = todayISO();   // the date printed on the quote; fixed once a quote is saved
 
-function renderQuoteDoc(form, q, finalAmount) {
+function renderQuoteDoc(form, q, finalAmount, monthlyAmount) {
   const B = PRICING.BUSINESS;
+  const monthly = q.payMode === 'monthly';
+  const term = q.monthly.term;
   const e = escapeHtml;
   const dateFmt = d => d.toLocaleDateString('en-ZA', { day: 'numeric', month: 'long', year: 'numeric' });
   const today = new Date(quoteDateISO + 'T12:00:00');
@@ -619,11 +674,40 @@ function renderQuoteDoc(form, q, finalAmount) {
   const extraRounds = Math.max(0, form.revisions - PRICING.FREE_REVISIONS);
   if (extraRounds) items.push(['Extra rounds of changes', 'Beyond the rounds included above', extraRounds, qFmt(PRICING.REV_COST), qFmt(q.revAmt)]);
   if (q.urgencyAmt > 0) items.push(['Faster delivery', `Delivered in around ${weeks} (+${Math.round(q.urgencyPct * 100)}%)`, 1, qFmt(q.urgencyAmt), qFmt(q.urgencyAmt)]);
-  if (q.discount > 0) items.push(['First-time client discount', '', 1, '-' + qFmt(q.discount), '-' + qFmt(q.discount), 'qd-neg']);
+  // On monthly the discount is a credit against the first payments (in the totals), not a line off the build
+  if (q.discount > 0 && !monthly) items.push(['First-time client discount', '', 1, '-' + qFmt(q.discount), '-' + qFmt(q.discount), 'qd-neg']);
   const adjust = finalAmount - q.low;
   if (adjust !== 0) items.push(['Price adjustment', '', 1, (adjust < 0 ? '-' : '') + qFmt(Math.abs(adjust)), (adjust < 0 ? '-' : '') + qFmt(Math.abs(adjust)), adjust < 0 ? 'qd-neg' : '']);
   const care = PRICING.CARE_PLANS.find(c => c.id === q.careId);
-  if (q.carePrice > 0) items.push([`${care.shortLabel} plan <span>(optional, monthly)</span>`, care.desc, 1, `${qFmt(q.carePrice)} / mo`, `${qFmt(q.carePrice)} / mo`, '', true]);
+  if (monthly) {
+    const up = q.monthly.careUpgrade;
+    items.push([`${care.shortLabel} <span>(${up ? 'upgrade, monthly' : 'included'})</span>`, care.desc, 1,
+      up ? `+${qFmt(up)} / mo` : 'Included', up ? `+${qFmt(up)} / mo` : 'Included', '', true]);
+  } else if (q.carePrice > 0) {
+    items.push([`${care.shortLabel} plan <span>(optional, monthly)</span>`, care.desc, 1, `${qFmt(q.carePrice)} / mo`, `${qFmt(q.carePrice)} / mo`, '', true]);
+  }
+
+  const totals = monthly ? `
+        <div class="qd-kv"><span>Build value</span><span>${qFmt(finalAmount + q.discount)}</span></div>
+        ${q.discount > 0 ? `<div class="qd-kv"><span>First-time client credit</span><span>-${qFmt(q.discount)}</span></div>` : ''}
+        <div class="qd-kv"><span>Total over ${term} months</span><span>${qFmt(Math.max(0, monthlyAmount * term - q.discount))}</span></div>
+        <div class="qd-grand"><span>Per month</span><span>${qFmt(monthlyAmount)} / mo</span></div>
+        <div class="qd-note">${term}-month minimum. Hosting &amp; ${e(care.shortLabel)} included.${q.discount > 0 ? ` The ${qFmt(q.discount)} credit comes off your first payments.` : ''} After ${term} payments the site is yours; the plan then continues month to month at the same price.</div>`
+    : `
+        ${q.carePrice > 0 ? `<div class="qd-kv"><span>Monthly, from launch (optional)</span><span>${qFmt(q.carePrice)} / mo</span></div>` : ''}
+        <div class="qd-grand"><span>Once-off total</span><span>${qFmt(finalAmount)}</span></div>`;
+
+  const terms = monthly ? `
+          <div>No deposit or setup fee.</div>
+          <div>First payment is due when the site goes live, then monthly on the same date.</div>
+          <div>${term}-month minimum. The site is yours after ${term} payments, then the plan continues month to month — cancel any time.</div>
+          <div>Rounds of changes are included as listed above.</div>
+          <div>Prices are in South African Rand (ZAR).</div>`
+    : `
+          <div>No deposit needed.</div>
+          <div>Full payment is due within 7 days of the site going live.</div>
+          <div>Rounds of changes are included as listed above.</div>
+          <div>Prices are in South African Rand (ZAR).</div>`;
 
   const row = ([title, note, qty, rate, amount, cls = '', rawTitle = false]) => `
     <tr class="${cls}">
@@ -681,17 +765,11 @@ function renderQuoteDoc(form, q, finalAmount) {
         <thead><tr><th>Description</th><th style="width:48px">Qty</th><th style="width:96px">Rate</th><th style="width:104px">Amount</th></tr></thead>
         <tbody>${items.map(row).join('')}</tbody>
       </table>
-      <div class="qd-totals"><div>
-        ${q.carePrice > 0 ? `<div class="qd-kv"><span>Monthly, from launch (optional)</span><span>${qFmt(q.carePrice)} / mo</span></div>` : ''}
-        <div class="qd-grand"><span>Once-off total</span><span>${qFmt(finalAmount)}</span></div>
+      <div class="qd-totals"><div>${totals}
       </div></div>
       <div class="qd-cols qd-terms">
         <div class="qd-stack loose">
-          <div class="qd-label">Terms</div>
-          <div>No deposit needed.</div>
-          <div>Full payment is due within 7 days of the site going live.</div>
-          <div>Rounds of changes are included as listed above.</div>
-          <div>Prices are in South African Rand (ZAR).</div>
+          <div class="qd-label">Terms</div>${terms}
           <div class="qd-muted">Timelines depend on content and feedback being supplied on time.</div>
         </div>
         <div class="qd-stack loose">
@@ -756,6 +834,15 @@ document.querySelectorAll('#q-features input').forEach(cb => {
 });
 qFinal.addEventListener('input', () => { finalTouched = true; updateQuote(); });
 qResetBtn.addEventListener('click', () => { finalTouched = false; updateQuote(); });
+qMonthly.addEventListener('input', () => { monthlyTouched = true; updateQuote(); });
+qMonthlyReset.addEventListener('click', () => { monthlyTouched = false; updateQuote(); });
+qPay.addEventListener('change', () => {
+  // The included plan isn't something the client chose, so it doesn't carry over to once-off
+  const care = qCare.value;
+  renderCareSelect(qPay.value === 'once' && care === PRICING.MONTHLY.INCLUDED_CARE ? 'none' : care);
+  if (quoteRec) renderRecommendation(quoteRec);
+  updateQuote();
+});
 
 document.getElementById('q-print').addEventListener('click', () => window.print());
 
@@ -854,9 +941,10 @@ function resetQuoteForm() {
   document.getElementById('q-revisions').value = PRICING.FREE_REVISIONS;
   document.getElementById('q-urgency').value = 4;
   document.querySelectorAll('#q-features input').forEach(cb => { cb.checked = false; cb.closest('.quote-feature').classList.remove('on'); });
-  document.getElementById('q-care').value = 'none';
+  qPay.value = 'monthly';
+  renderCareSelect(PRICING.MONTHLY.INCLUDED_CARE);
   document.getElementById('q-discount').checked = false;
-  currentQuoteId = null; quoteLeadId = ''; numberEdited = false; finalTouched = false; openToken++;
+  currentQuoteId = null; quoteLeadId = ''; numberEdited = false; finalTouched = false; monthlyTouched = false; openToken++;
   quoteDateISO = todayISO();
   qStatus.value = 'Draft';
   qNumber.value = quotesLoaded ? nextQuoteNumber() : '';
@@ -872,7 +960,9 @@ function openQuote(sq) {
   const set = (id, v) => { document.getElementById(id).value = v ?? ''; };
   set('q-client', sq.client); set('q-business', sq.business); set('q-phone', sq.phone); set('q-email', sq.email);
   set('q-town', sq.town); set('q-project', sq.project); set('q-pages', sq.pages); set('q-revisions', sq.revisions);
-  set('q-urgency', sq.urgency); set('q-care', sq.carePlanId);
+  set('q-urgency', sq.urgency);
+  qPay.value = sq.payMode || 'once';   // quotes saved before monthly plans were all once-off
+  renderCareSelect(sq.carePlanId || 'none');
   document.getElementById('q-discount').checked = !!sq.firstTimeDiscount;
   const picked = new Set(sq.featureIds || []);
   document.querySelectorAll('#q-features input').forEach(cb => {
@@ -885,10 +975,12 @@ function openQuote(sq) {
   qStatus.value = sq.status;
   quoteRec = null; qRecs.hidden = true; qReport.value = ''; qReportUse.disabled = true;
 
-  // Keep the agreed total exactly as saved, even if prices have changed since.
+  // Keep the agreed total (and monthly) exactly as saved, even if prices have changed since.
   const calc = PRICING.calculate(readQuoteForm());
   finalTouched = sq.finalAmount !== calc.low;
   qFinal.value = sq.finalAmount;
+  monthlyTouched = sq.payMode === 'monthly' && sq.monthlyAmount !== monthlyFromFinal(calc, sq.finalAmount);
+  if (monthlyTouched) qMonthly.value = sq.monthlyAmount;
   qSaveMsg.hidden = true;
   updateDocLabel();
   updateQuote();
@@ -914,6 +1006,7 @@ async function saveQuote() {
     return;
   }
   const finalAmount = Number(qFinal.value) || 0;
+  const monthlyAmount = form.payMode === 'monthly' ? Number(qMonthly.value) || 0 : null;
   const status = qStatus.value;
   const data = {
     number, status, leadId: quoteLeadId,
@@ -921,7 +1014,7 @@ async function saveQuote() {
     quoteDate: quoteDateISO,
     pages: form.pages, revisions: form.revisions, urgency: form.urgency,
     featureIds: form.featureIds, carePlanId: form.carePlanId, firstTimeDiscount: form.firstTimeDiscount,
-    finalAmount,
+    payMode: form.payMode, finalAmount, monthlyAmount,
     reportId: quoteRec ? qReport.value : '', reportHost: quoteRec ? quoteRec.host : '',
   };
 
@@ -981,7 +1074,7 @@ function renderSavedQuotes() {
     <div class="saved-quote ${q.id === currentQuoteId ? 'open' : ''}" data-id="${escapeAttr(q.id)}">
       <div><strong>${escapeHtml(q.number)}</strong><span class="sq-status ${escapeAttr(q.status)}">${escapeHtml(q.status)}</span></div>
       <div class="sq-meta">${escapeHtml([q.business, q.client].filter(Boolean).join(' · ') || 'No name')} · ${fmtDate(q.quoteDate)}</div>
-      <div class="sq-amount">${qFmt(q.finalAmount)}</div>
+      <div class="sq-amount">${quoteAmountText(q)}</div>
       <div class="sq-actions">
         <button type="button" data-act="open">Open</button>
         <button type="button" data-act="dup">Duplicate</button>
@@ -1126,7 +1219,7 @@ function buildLeadCard(lead) {
           ${lead.phone ? ' · <a href="tel:' + escapeAttr(lead.phone) + '">' + escapeHtml(lead.phone) + '</a>' : ''}
         </div>
         ${lead.package ? '<div class="lead-package">' + escapeHtml(lead.package) + '</div>' : ''}
-        ${(() => { const sq = latestQuoteForLead(lead.id); return sq ? `<div class="lead-quote-tag">🧾 ${escapeHtml(sq.number)} · ${qFmt(sq.finalAmount)}<span class="sq-status ${escapeAttr(sq.status)}">${escapeHtml(sq.status)}</span></div>` : ''; })()}
+        ${(() => { const sq = latestQuoteForLead(lead.id); return sq ? `<div class="lead-quote-tag">🧾 ${escapeHtml(sq.number)} · ${quoteAmountText(sq)}<span class="sq-status ${escapeAttr(sq.status)}">${escapeHtml(sq.status)}</span></div>` : ''; })()}
         ${(lead.utm_source || lead.utm_medium || lead.utm_campaign) ? '<div class="lead-utm">🔗 ' + escapeHtml(lead.utm_source || '—') + ' · ' + escapeHtml(lead.utm_medium || '—') + ' · ' + escapeHtml(lead.utm_campaign || '—') + '</div>' : ''}
       </div>
       <div>

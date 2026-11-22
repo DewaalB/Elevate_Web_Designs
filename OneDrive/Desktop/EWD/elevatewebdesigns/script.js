@@ -378,31 +378,65 @@ function notifyAdmin(name, pkg) {
 const PRICING = window.EWD_PRICING;
 const fmt = PRICING.fmt;
 
-/* Build the feature and care-plan pickers from the shared price list. */
-function renderEstimatorOptions() {
-  const check = '<div class="ft-check"><svg viewBox="0 0 10 8"><polyline points="1,4 3.5,7 9,1"/></svg></div>';
+/* Build the feature, payment and care-plan pickers from the shared price list. */
+const tick = '<div class="ft-check"><svg viewBox="0 0 10 8"><polyline points="1,4 3.5,7 9,1"/></svg></div>';
+const TERM = PRICING.MONTHLY.TERM_MONTHS;
 
+const PAY_OPTIONS = [
+  { id: 'monthly', label: 'Pay monthly',  desc: `From ${fmt(PRICING.PACKAGES[0].monthly)}/mo, hosting & care included` },
+  { id: 'once',    label: 'Pay once-off', desc: 'Yours from day one, no monthly fees' },
+];
+
+let payMode = 'monthly';
+
+function radioOption(inputClass, name, prefix, opt, checked) {
+  return `
+    <label class="care-toggle${checked ? ' selected' : ''}" for="${prefix}-${opt.id}">
+      <input type="radio" name="${name}" id="${prefix}-${opt.id}" class="${inputClass}" value="${opt.id}"${checked ? ' checked' : ''}>
+      ${tick}
+      <div class="ft-text"><span class="ft-label">${opt.label}</span><span class="ft-desc">${opt.desc}</span></div>
+    </label>`;
+}
+
+function renderEstimatorOptions() {
   document.getElementById('feature-grid').innerHTML = PRICING.FEATURES.map(f => `
     <label class="feature-toggle" for="ft-${f.id}">
       <input type="checkbox" id="ft-${f.id}" class="ft-input" value="${f.id}">
-      ${check}
+      ${tick}
       <div class="ft-text"><span class="ft-label">${f.label}</span><span class="ft-desc">${f.desc}</span></div>
     </label>
   `).join('');
 
-  document.getElementById('care-grid').innerHTML = PRICING.CARE_PLANS.map((c, i) => `
-    <label class="care-toggle${i === 0 ? ' selected' : ''}" for="ct-${c.id}">
-      <input type="radio" name="care-plan" id="ct-${c.id}" class="ct-input" value="${c.id}"${i === 0 ? ' checked' : ''}>
-      ${check}
-      <div class="ft-text"><span class="ft-label">${c.id === 'none' ? c.shortLabel : c.label}</span><span class="ft-desc">${c.desc}</span></div>
-    </label>
-  `).join('');
+  document.getElementById('pay-grid').innerHTML =
+    PAY_OPTIONS.map(o => radioOption('pt-input', 'pay-mode', 'pt', o, o.id === payMode)).join('');
+  renderCareOptions(PRICING.MONTHLY.INCLUDED_CARE);
+}
+
+/* The care picker follows the payment choice: on a monthly plan Website
+   Care is included and Business Care is an upgrade; paying once-off keeps
+   the standalone plans, including "no thanks". */
+function renderCareOptions(selectedId) {
+  const M = PRICING.MONTHLY;
+  const plans = payMode === 'monthly'
+    ? PRICING.CARE_PLANS.filter(c => c.id !== 'none').map(c => ({
+        id: c.id,
+        label: c.id === M.INCLUDED_CARE ? `${c.shortLabel} — included` : `${c.shortLabel} — +${fmt(M.CARE_UPGRADE)}/mo`,
+        desc: c.desc,
+      }))
+    : PRICING.CARE_PLANS.map(c => ({ id: c.id, label: c.id === 'none' ? c.shortLabel : c.label, desc: c.desc }));
+  if (!plans.some(p => p.id === selectedId)) selectedId = plans[0].id;
+
+  document.getElementById('care-grid').innerHTML =
+    plans.map(p => radioOption('ct-input', 'care-plan', 'ct', p, p.id === selectedId)).join('');
+  document.getElementById('care-sub').textContent = payMode === 'monthly'
+    ? 'Website Care is part of every monthly plan: hosting, SSL, backups, security updates and minor content changes.'
+    : 'Optional, billed monthly on top of the once-off price. Add it now, host elsewhere, or decide later.';
 }
 renderEstimatorOptions();
 
 // Kept up to date on every estimator change, so the contact form's
 // "Custom Quote" option can show the figure without recalculating it.
-let lastEstimate = { low: 0, high: 0, carePrice: 0, careLabel: 'No care plan' };
+let lastEstimate = { low: 0, high: 0, carePrice: 0, careLabel: 'No care plan', payMode: 'monthly', perMonth: 0 };
 
 function updateCustomQuoteHint() {
   const pkgSelect = document.getElementById('package');
@@ -412,8 +446,9 @@ function updateCustomQuoteHint() {
     const careSuffix = lastEstimate.carePrice > 0
       ? ` + ${fmt(lastEstimate.carePrice)}/mo care plan`
       : '';
-    document.getElementById('custom-quote-amount').textContent =
-      `${fmt(lastEstimate.low)}${careSuffix}`;
+    document.getElementById('custom-quote-amount').textContent = lastEstimate.payMode === 'monthly'
+      ? `${fmt(lastEstimate.perMonth)}/mo (${TERM}-month minimum, hosting & care included)`
+      : `${fmt(lastEstimate.low)} once-off${careSuffix}`;
     hint.hidden = false;
   } else {
     hint.hidden = true;
@@ -429,34 +464,51 @@ function calcEstimate() {
   const careEl     = document.querySelector('.ct-input:checked');
   const carePlanId = careEl ? careEl.value : 'none';
 
-  const q = PRICING.calculate({ pages, revisions, urgency, featureIds, carePlanId });
+  const q = PRICING.calculate({ pages, revisions, urgency, featureIds, carePlanId, payMode });
+  const m = q.monthly;
+  const monthly = payMode === 'monthly';
 
-  // Care plan is billed monthly, separate from the once-off build cost —
-  // kept out of the low/high total so the two never get added together.
+  // Headline: the monthly plan, or the once-off build cost
+  document.getElementById('est-price-label').textContent = monthly ? 'Your Monthly Plan' : 'Estimated Website Cost';
+  document.getElementById('est-low').innerHTML = monthly
+    ? `${fmt(m.perMonth)}<span class="est-per">/mo</span>`
+    : fmt(q.low);
+  document.getElementById('est-price-alt').innerHTML = monthly
+    ? `${m.term}-month minimum · hosting &amp; ${q.careLabel} included`
+    : `or <strong>${fmt(PRICING.monthlyFor(q.buildTotal))}/mo</strong> on a monthly plan, hosting &amp; care included`;
+
+  // Care line: on monthly it's the upgrade already in the headline; once-off
+  // it's billed separately, so it's never added to the build total.
   const careLine = document.getElementById('est-care-line');
-  if (q.carePrice > 0) {
-    document.getElementById('est-care-val').textContent = fmt(q.carePrice) + '/mo';
+  if (monthly && m.careUpgrade > 0) {
+    document.getElementById('est-care-label').textContent = `Includes ${q.careLabel} upgrade`;
+    document.getElementById('est-care-val').textContent   = `+${fmt(m.careUpgrade)}/mo`;
+    careLine.hidden = false;
+  } else if (!monthly && q.carePrice > 0) {
+    document.getElementById('est-care-label').textContent = 'Plus ongoing care';
+    document.getElementById('est-care-val').textContent   = fmt(q.carePrice) + '/mo';
     careLine.hidden = false;
   } else {
     careLine.hidden = true;
   }
 
-  document.getElementById('est-low').textContent          = fmt(q.low);
   document.getElementById('est-base-val').textContent     = fmt(q.baseAmt);
   document.getElementById('est-features-val').textContent = q.featureAmt > 0 ? fmt(q.featureAmt) : 'R0';
   document.getElementById('est-rev-val').textContent      = q.revAmt > 0 ? fmt(q.revAmt) : 'R0';
   document.getElementById('est-urgency-val').textContent  = q.urgencyAmt > 0 ? fmt(q.urgencyAmt) + ' (rush)' : 'R0';
+  document.getElementById('est-total-label').textContent  = monthly ? 'Or pay once-off' : 'Estimated Total';
   document.getElementById('est-total-val').textContent    = fmt(q.low);
 
   document.getElementById('val-pages').textContent     = pages;
   document.getElementById('val-revisions').textContent = revisions;
   document.getElementById('val-urgency').textContent   = urgency + (urgency === 1 ? ' wk' : ' wks');
 
-  lastEstimate = { low: q.low, high: q.high, carePrice: q.carePrice, careLabel: q.careLabel };
+  lastEstimate = { low: q.low, high: q.high, carePrice: q.carePrice, careLabel: q.careLabel, payMode, perMonth: m.perMonth };
   updateCustomQuoteHint();
 
   return {
-    low: q.low, high: q.high, pages, revisions, urgency,
+    low: q.low, high: q.high, pages, revisions, urgency, payMode,
+    perMonth: m.perMonth, careUpgrade: m.careUpgrade,
     features: q.features.map(f => f.label), carePrice: q.carePrice, careLabel: q.careLabel
   };
 }
@@ -472,12 +524,27 @@ document.querySelectorAll('.ft-input').forEach(input => {
   });
 });
 
-document.querySelectorAll('.ct-input').forEach(input => {
-  input.addEventListener('change', () => {
-    document.querySelectorAll('.care-toggle').forEach(o => o.classList.remove('selected'));
-    input.closest('.care-toggle').classList.add('selected');
-    calcEstimate();
-  });
+/* Mark the chosen card in a radio group (scoped, since the pay and care
+   pickers share the same card style) */
+function markSelected(grid, input) {
+  grid.querySelectorAll('.care-toggle').forEach(o => o.classList.toggle('selected', o.contains(input)));
+}
+
+// Delegated, because both pickers are re-rendered when the payment choice changes
+document.getElementById('pay-grid').addEventListener('change', e => {
+  if (!e.target.matches('.pt-input')) return;
+  markSelected(e.currentTarget, e.target);
+  const prevCare = document.querySelector('.ct-input:checked')?.value || 'none';
+  payMode = e.target.value;
+  // The included plan isn't a choice the visitor made, so it doesn't carry over to once-off
+  renderCareOptions(payMode === 'once' && prevCare === PRICING.MONTHLY.INCLUDED_CARE ? 'none' : prevCare);
+  calcEstimate();
+});
+
+document.getElementById('care-grid').addEventListener('change', e => {
+  if (!e.target.matches('.ct-input')) return;
+  markSelected(e.currentTarget, e.target);
+  calcEstimate();
 });
 
 document.getElementById('package').addEventListener('change', updateCustomQuoteHint);
@@ -505,8 +572,12 @@ estCtaBtn.addEventListener('click', () => {
     `Extra features: ${featureStr}`,
     `Rounds of changes: ${est.revisions}`,
     `Timeline: ${est.urgency} week(s)`,
+    `Payment: ${est.payMode === 'monthly' ? 'Monthly' : 'Once-off'}`,
+    ...(est.payMode === 'monthly' ? [`Monthly: ${fmt(est.perMonth)}/mo (${TERM}-month minimum)`] : []),
     `Estimate: ${fmt(est.low)} (once-off)`,
-    `Care plan: ${est.carePrice > 0 ? `${est.careLabel} (${fmt(est.carePrice)}/mo)` : 'None'}`,
+    `Care plan: ${est.payMode === 'monthly'
+      ? `${est.careLabel} (${est.careUpgrade > 0 ? `+${fmt(est.careUpgrade)}/mo upgrade` : 'included'})`
+      : est.carePrice > 0 ? `${est.careLabel} (${fmt(est.carePrice)}/mo)` : 'None'}`,
     "I'd love a confirmed quote!"
   ];
   const summary = msgParts.join('\n');
@@ -524,7 +595,7 @@ estCtaBtn.addEventListener('click', () => {
       name,
       phone,
       email:     'Not provided',
-      package:   'Custom Estimate',
+      package:   `Custom Estimate — ${est.payMode === 'monthly' ? fmt(est.perMonth) + '/mo' : fmt(est.low)}`,
       message:   summary,
       source:    'website_estimator',
       createdAt: window.__ts(),
@@ -586,7 +657,7 @@ if (submitBtn) {
     // so it lands in the manager dashboard without cluttering what the
     // visitor actually typed in the message box.
     const estimateNote = pkg === 'Custom Quote'
-      ? `\n\n(Instant estimate when submitted: ${fmt(lastEstimate.low)} – ${fmt(lastEstimate.high)})`
+      ? `\n\n(Instant estimate when submitted: ${lastEstimate.payMode === 'monthly' ? `${fmt(lastEstimate.perMonth)}/mo on a monthly plan, or ` : ''}${fmt(lastEstimate.low)} – ${fmt(lastEstimate.high)} once-off)`
       : '';
 
     try {

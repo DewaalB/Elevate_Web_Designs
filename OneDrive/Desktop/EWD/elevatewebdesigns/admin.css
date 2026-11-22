@@ -439,6 +439,7 @@ body {
 .qd-grand { display: flex; justify-content: space-between; align-items: baseline; background: var(--qd-navy); color: #fff; padding: 12px; border-radius: 6px; }
 .qd-grand span:first-child { font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; font-weight: 700; }
 .qd-grand span:last-child { font-family: 'Sora', sans-serif; font-weight: 700; font-size: 22px; }
+.qd-note { font-size: 11px; line-height: 1.45; color: var(--qd-muted); padding: 0 12px; }
 
 .qd-terms { margin-top: 24px; }
 .qd-foot { margin-top: auto; padding-top: 24px; display: flex; flex-direction: column; gap: 20px; }
