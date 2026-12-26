@@ -21,9 +21,8 @@
 
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpolygon points='50,8 92,88 8,88' fill='none' stroke='%2300d4ff' stroke-width='7' stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="canonical" href="https://elevatewebdesign.co.za/">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="preload" href="fonts/bebas-neue-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/outfit-latin.woff2" as="font" type="font/woff2" crossorigin>
 
   <script type="application/ld+json">
   {
@@ -153,8 +152,9 @@
   }
   </script>
 
-  <script type="module" src="firebase-init.js?v=6ad06f5101"></script>
-  <link rel="stylesheet" href="style.css?v=d57ca94821">
+  <script type="module" src="firebase-init.js?v=86e057452a"></script>
+  <script src="theme-init.js?v=351055e2d9"></script>
+  <link rel="stylesheet" href="style.css?v=65ebff3579">
 </head>
 <body>
 
@@ -180,6 +180,7 @@
       </div>
       ELEVATE
     </a>
+    <div class="nav-right">
     <ul class="nav-links">
       <li><a href="#services">Services</a></li>
       <li><a href="#portfolio">Work</a></li>
@@ -190,9 +191,14 @@
       <li><a href="website-growth.html">Website Growth</a></li>
       <li><a href="#contact" class="nav-cta">Get a Quote</a></li>
     </ul>
+    <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Switch to light theme">
+      <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+      <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
+    </button>
     <button class="hamburger" id="hamburger" aria-label="Open menu">
       <span></span><span></span><span></span>
     </button>
+    </div>
   </nav>
 
   <div class="mobile-menu-backdrop" id="mobile-menu-backdrop"></div>
@@ -235,17 +241,17 @@
       </p>
       <div class="hero-metrics">
         <div class="hero-metric">
-          <div class="hero-metric-num">R299/mo</div>
+          <div class="hero-metric-num" data-odo>R299/mo</div>
           <div class="hero-metric-label">Websites From</div>
         </div>
         <div class="hero-metric-divider"></div>
         <div class="hero-metric">
-          <div class="hero-metric-num">48h</div>
+          <div class="hero-metric-num" data-odo>48h</div>
           <div class="hero-metric-label">Turnaround</div>
         </div>
         <div class="hero-metric-divider"></div>
         <div class="hero-metric">
-          <div class="hero-metric-num">R500</div>
+          <div class="hero-metric-num" data-odo>R500</div>
           <div class="hero-metric-label">1st Client Discount</div>
         </div>
       </div>
@@ -256,6 +262,14 @@
         </a>
         <a href="#portfolio" class="btn-secondary">See My Work</a>
       </div>
+      <a href="#portfolio" class="hero-proof" id="hero-proof">
+        <span class="avatar-stack" aria-hidden="true">
+          <span class="av" style="--c:#c87828">EG</span>
+          <span class="av" style="--c:#2f9e4a">TT</span>
+          <span class="av" style="--c:#e0424a">TE</span>
+        </span>
+        <span>Live sites for real South African businesses <strong>See the work <span aria-hidden="true">&rarr;</span></strong></span>
+      </a>
     </div>
     <div class="hero-visual" aria-hidden="true">
       <div id="hero-anim"></div>
@@ -313,10 +327,11 @@
         <p class="section-sub reveal" style="margin-bottom:0;">Live sites, portals and booking systems built for real South African businesses — click to visit.</p>
       </div>
     </div>
-    <div class="portfolio-grid reveal">
-      <div class="portfolio-item">
-        <div class="portfolio-preview live-preview" style="padding:0;overflow:hidden;background-image:url('earthenglaze.jpg');background-size:cover;background-position:top center;">
-          <iframe class="live-preview-frame" src="https://earthenglaze.co.za" title="Live preview of the Earthen Glaze website" loading="lazy" tabindex="-1" aria-hidden="true" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin"></iframe>
+    <div class="pf-carousel reveal" id="pf-carousel" role="region" aria-roledescription="carousel" aria-label="Client work">
+    <div class="pf-track" id="pf-track">
+      <div class="portfolio-item" role="group" aria-roledescription="slide">
+        <div class="portfolio-preview live-preview" style="padding:0;overflow:hidden;background-image:url('earthenglaze.webp');background-size:cover;background-position:top center;">
+          <iframe class="live-preview-frame" data-src="https://earthenglaze.co.za" title="Live preview of the Earthen Glaze website" tabindex="-1" aria-hidden="true" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin"></iframe>
         </div>
         <div class="portfolio-overlay">
           <span class="portfolio-tag" style="color:#c87828;border-color:rgba(200,120,40,0.35);">Ceramics &amp; Craft</span>
@@ -325,9 +340,9 @@
           <a href="https://earthenglaze.co.za" target="_blank" rel="noopener" class="portfolio-link">View Live Site <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg></a>
         </div>
       </div>
-      <div class="portfolio-item">
-        <div class="portfolio-preview live-preview" style="padding:0;overflow:hidden;background-image:url('ttc.jpg');background-size:cover;background-position:top center;">
-          <iframe class="live-preview-frame" src="https://terrifictutoringcentre.co.za" title="Live preview of the Terrific Tutoring Centre website" loading="lazy" tabindex="-1" aria-hidden="true" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin"></iframe>
+      <div class="portfolio-item" role="group" aria-roledescription="slide">
+        <div class="portfolio-preview live-preview" style="padding:0;overflow:hidden;background-image:url('ttc.webp');background-size:cover;background-position:top center;">
+          <iframe class="live-preview-frame" data-src="https://terrifictutoringcentre.co.za" title="Live preview of the Terrific Tutoring Centre website" tabindex="-1" aria-hidden="true" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin"></iframe>
         </div>
         <div class="portfolio-overlay">
           <span class="portfolio-tag" style="color:#4dc464;border-color:rgba(60,180,80,0.4);">Education</span>
@@ -336,9 +351,9 @@
           <a href="https://terrifictutoringcentre.co.za" target="_blank" rel="noopener" class="portfolio-link">View Live Site <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg></a>
         </div>
       </div>
-      <div class="portfolio-item">
-        <div class="portfolio-preview live-preview" style="padding:0;overflow:hidden;background-image:url('trainingedge.png');background-size:cover;background-position:top center;">
-          <iframe class="live-preview-frame" src="https://trainingedgefichardtpark.co.za" title="Live preview of The Training Edge Fichardt Park website" loading="lazy" tabindex="-1" aria-hidden="true" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin"></iframe>
+      <div class="portfolio-item" role="group" aria-roledescription="slide">
+        <div class="portfolio-preview live-preview" style="padding:0;overflow:hidden;background-image:url('trainingedge.webp');background-size:cover;background-position:top center;">
+          <iframe class="live-preview-frame" data-src="https://trainingedgefichardtpark.co.za" title="Live preview of The Training Edge Fichardt Park website" tabindex="-1" aria-hidden="true" referrerpolicy="no-referrer" sandbox="allow-scripts allow-same-origin"></iframe>
         </div>
         <div class="portfolio-overlay">
           <span class="portfolio-tag" style="color:#e0424a;border-color:rgba(224,66,74,0.4);">Fitness &amp; Wellness</span>
@@ -346,6 +361,41 @@
           <p>Gym website with a Firestore-powered manager portal, WhatsApp-first membership enquiries, live gallery &amp; trainer profiles</p>
           <a href="https://trainingedgefichardtpark.co.za" target="_blank" rel="noopener" class="portfolio-link">View Live Site <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg></a>
         </div>
+      </div>
+    </div>
+    <div class="pf-controls">
+      <button type="button" class="pf-nav" id="pf-prev" aria-label="Previous project"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
+      <div class="pf-dots" id="pf-dots"></div>
+      <button type="button" class="pf-nav" id="pf-next" aria-label="Next project"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7"/></svg></button>
+    </div>
+    <p class="pf-name" id="pf-name" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <section id="portal-demo">
+    <div class="demo-grid">
+      <div class="demo-text">
+        <span class="section-label reveal">Try It Yourself</span>
+        <h2 class="section-title reveal">PORTALS THAT FEEL <span class="accent">EFFORTLESS.</span></h2>
+        <p class="section-sub reveal" style="margin-bottom:2rem;">A miniature version of the manager portals I build, so have a play. Everything here is sample data and nothing is saved.</p>
+        <ul class="demo-tips reveal">
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5h.01M9 12h.01M9 19h.01M15 5h.01M15 12h.01M15 19h.01"/></svg><span><strong>Drag the handle</strong> to put your most important leads first</span></li>
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H6M10 7l-5 5 5 5"/></svg><span><strong>Swipe a lead left</strong> (or tap its three-dot button) to archive or delete it</span></li>
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 00-15-6.7L3 13"/></svg><span><strong>Changed your mind?</strong> Every action can be undone from the pop-up</span></li>
+        </ul>
+        <a href="#contact" class="btn-primary reveal">Ask About a Portal <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M12 5l7 7-7 7"/></svg></a>
+      </div>
+      <div class="demo-panel reveal" role="region" aria-label="Sample manager portal">
+        <div class="demo-head">
+          <div class="demo-title">Leads <span class="demo-count" id="demo-count">5</span></div>
+          <div class="demo-head-side">
+            <span class="demo-sample">Sample data</span>
+            <button type="button" class="demo-reset" id="demo-reset">Reset</button>
+          </div>
+        </div>
+        <ul class="demo-list" id="demo-list"></ul>
+        <div class="demo-empty" id="demo-empty" hidden></div>
+        <p class="visually-hidden" id="demo-live" aria-live="polite"></p>
       </div>
     </div>
   </section>
@@ -406,7 +456,7 @@
       <div class="price-card reveal">
         <div class="plan-name">Starter</div>
         <div class="plan-desc">Perfect for getting started online</div>
-        <div class="plan-price"><sup>R</sup>299<span class="plan-per">/mo</span></div>
+        <div class="plan-price"><sup>R</sup><span data-odo>299</span><span class="plan-per">/mo</span></div>
         <div class="plan-period">12-month minimum · hosting &amp; care included</div>
         <div class="plan-once">or <strong>R2,999 once-off</strong> — yours from day one, no monthly fees</div>
         <ul class="plan-features">
@@ -423,7 +473,7 @@
         <div class="featured-badge">Most Popular</div>
         <div class="plan-name">Professional</div>
         <div class="plan-desc">For businesses serious about growth</div>
-        <div class="plan-price accent-price"><sup>R</sup>499<span class="plan-per">/mo</span></div>
+        <div class="plan-price accent-price"><sup>R</sup><span data-odo>499</span><span class="plan-per">/mo</span></div>
         <div class="plan-period">12-month minimum · hosting &amp; care included</div>
         <div class="plan-once">or <strong>R5,999 once-off</strong> — yours from day one, no monthly fees</div>
         <ul class="plan-features">
@@ -441,7 +491,7 @@
       <div class="price-card reveal">
         <div class="plan-name">Premium</div>
         <div class="plan-desc">Full-scale digital presence</div>
-        <div class="plan-price"><sup>R</sup>799<span class="plan-per">/mo</span></div>
+        <div class="plan-price"><sup>R</sup><span data-odo>799</span><span class="plan-per">/mo</span></div>
         <div class="plan-period">12-month minimum · hosting &amp; care included</div>
         <div class="plan-once">or <strong>R9,999 once-off</strong> — yours from day one, no monthly fees</div>
         <ul class="plan-features">
@@ -689,7 +739,7 @@
         </div>
         <div class="est-price-display">
           <div class="est-price-from" id="est-price-label">Your Monthly Plan</div>
-          <div class="est-price-num" id="est-low">R299/mo</div>
+          <div class="est-price-num"><span id="est-low" class="odo-quick">R299</span><span class="est-per" id="est-low-per">/mo</span></div>
           <div class="est-price-alt" id="est-price-alt">12-month minimum · hosting &amp; care included</div>
         </div>
         <div class="est-breakdown" id="est-breakdown">
@@ -991,15 +1041,17 @@
     </div>
   </div>
 
-  <div id="toast">
-    <div class="toast-icon">
-      <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
-    </div>
-    <div class="toast-body">
-      <strong id="toast-title">Message received!</strong>
-      <span id="toast-msg">I'll get back to you within 24 hours.</span>
-    </div>
+  <div class="toast-stack" id="toast-stack" role="status" aria-live="polite"></div>
+
+  <!-- Mobile price bar for the estimator (script.js decides when it shows).
+       It repeats #est-low as a tap-to-scroll shortcut, so it's hidden from
+       screen readers; #est-live announces the price to them instead. -->
+  <div class="est-bar" id="est-bar" aria-hidden="true">
+    <span class="est-bar-label" id="est-bar-label">Your Monthly Plan</span>
+    <span class="est-bar-price"><span id="est-bar-num" class="odo-quick">R299</span><span class="est-bar-per" id="est-bar-per">/mo</span></span>
+    <svg class="est-bar-arrow" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
   </div>
+  <p class="visually-hidden" id="est-live" role="status" aria-live="polite" aria-atomic="true"></p>
 
   <div id="whatsapp-float">
     <span class="wa-tooltip">Chat on WhatsApp 💬</span>
@@ -1014,8 +1066,8 @@
     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
   </button>
 
-  <script src="pricing.js?v=6140abc83f"></script>
-  <script src="script.js?v=7f7585c116"></script>
-  <script src="hero-anim.js?v=48e1ea741f" defer></script>
+  <script src="pricing.js?v=6140abc83f" defer></script>
+  <script src="script.js?v=42a4b75a8f" defer></script>
+  <script src="hero-anim.js?v=6925c48de4" defer></script>
 </body>
 </html>

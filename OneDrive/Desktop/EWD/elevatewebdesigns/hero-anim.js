@@ -42,6 +42,21 @@
   const $ = {};
   root.querySelectorAll('[data-k]').forEach(el => { $[el.dataset.k] = el; });
 
+  /* Writes only when a value actually changes: most frames change a
+     transform or two, and an unchanged textContent / opacity written 60
+     times a second would still make the browser re-check layout and style.
+     Movement is all transform (compositor), never top / left. */
+  const last = new Map();
+  const put = (el, key, val, write) => {
+    const id = el.dataset.k + key;
+    if (last.get(id) === val) return;
+    last.set(id, val);
+    write(val);
+  };
+  const style = (el, prop, val) => put(el, prop, val, v => { el.style[prop] = v; });
+  const text  = (el, val) => put(el, '#text', val, v => { el.textContent = v; });
+  const r2 = n => Math.round(n * 100) / 100;
+
   function render(T) {
     const b = CUES.Build, k = CUES.Click, r = CUES.Reset;
     const out = 1 - ease(T, r, 0.8, Ease.inOutCubic);
@@ -51,40 +66,40 @@
     const hero = ease(T, b + 0.6, 0.7);
     const head = ease(T, b + 1.0, 1.0, Ease.inOutCubic);
     const btn = ease(T, b + 2.4, 0.5, Ease.outBack);
-    $.browser.style.top = `${130 + float}px`;
-    $.url.style.opacity = out;
-    $.url.textContent = type('yourbusiness.co.za', ease(T, b + 0.2, 0.8));
-    $.body.style.opacity = out * hero;
-    $.body.style.transform = `translateY(${(1 - hero) * 14}px)`;
-    $.line1.textContent = type('YOUR BUSINESS,', Math.min(1, head * 2));
-    $.line2.textContent = type('ONLINE.', Math.max(0, head * 2 - 1));
-    $.caret.style.opacity = T > b + 1 && T < b + 2.2 && Math.floor(T * 3) % 2 === 0 ? 1 : 0;
-    $.sub.style.opacity = ease(T, b + 2.0, 0.6);
+    style($.browser, 'transform', `translate3d(0,${r2(float)}px,0)`);
+    style($.url, 'opacity', r2(out));
+    text($.url, type('yourbusiness.co.za', ease(T, b + 0.2, 0.8)));
+    style($.body, 'opacity', r2(out * hero));
+    style($.body, 'transform', `translateY(${r2((1 - hero) * 14)}px)`);
+    text($.line1, type('YOUR BUSINESS,', Math.min(1, head * 2)));
+    text($.line2, type('ONLINE.', Math.max(0, head * 2 - 1)));
+    style($.caret, 'opacity', T > b + 1 && T < b + 2.2 && Math.floor(T * 3) % 2 === 0 ? 1 : 0);
+    style($.sub, 'opacity', r2(ease(T, b + 2.0, 0.6)));
 
     // Click — cursor presses Get a Quote, button turns to Request sent
     const move = ease(T, k, 1.0, Ease.inOutCubic);
     const press = T > k + 1.05 && T < k + 1.25 ? 0.94 : 1;
     const ripple = ease(T, k + 1.1, 0.7);
     const done = ease(T, k + 1.3, 0.5, Ease.outBack) > 0.01;
-    $.ripple.style.opacity = ripple > 0 ? 1 - ripple : 0;
-    $.ripple.style.transform = `scale(${1 + ripple * 0.35})`;
-    $.btn.style.transform = `scale(${btn * press})`;
-    $.btn.classList.toggle('is-done', done);
-    $.btn.textContent = done ? '✓ Request sent' : 'Get a Quote';
+    style($.ripple, 'opacity', r2(ripple > 0 ? 1 - ripple : 0));
+    style($.ripple, 'transform', `scale(${r2(1 + ripple * 0.35)})`);
+    style($.btn, 'transform', `scale(${r2(btn * press)})`);
+    put($.btn, '.is-done', done, v => $.btn.classList.toggle('is-done', v));
+    text($.btn, done ? '✓ Request sent' : 'Get a Quote');
     const cursor = ease(T, k, 0.3) * (1 - ease(T, k + 2.4, 0.4));
-    $.cursor.style.left = `${720 - 506 * move}px`;
-    $.cursor.style.top = `${660 - 176 * move + float}px`;
-    $.cursor.style.opacity = cursor * out;
-    $.cursor.style.transform = `scale(${press})`;
+    // left:720px / top:660px stay in style.css; the move is a translate from there
+    style($.cursor, 'transform', `translate3d(${r2(-506 * move)}px,${r2(-176 * move + float)}px,0) scale(${press})`);
+    style($.cursor, 'opacity', r2(cursor * out));
   }
 
   // Fit the fixed-size stage into the hero-visual column
-  function fit() {
-    const s = Math.min(root.clientWidth / W, root.clientHeight / H);
+  // Sized from the ResizeObserver entry: it fires after layout and before
+  // paint, so there's no forced layout while the page is starting up
+  new ResizeObserver(([entry]) => {
+    const { width, height } = entry.contentRect;
+    const s = Math.min(width / W, height / H);
     $.stage.style.transform = `translate(-50%, -50%) scale(${s || 0})`;
-  }
-  new ResizeObserver(fit).observe(root);
-  fit();
+  }).observe(root);
 
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     render(6.5); // static frame: headline written, request sent
@@ -92,15 +107,15 @@
   }
 
   // Loop only while the hero is on screen
-  let raf = 0, visible = true, last = performance.now(), T = 0;
+  let raf = 0, visible = true, lastNow = performance.now(), T = 0;
   function frame(now) {
-    T = (T + Math.min(0.1, (now - last) / 1000)) % TOTAL;
-    last = now;
+    T = (T + Math.min(0.1, (now - lastNow) / 1000)) % TOTAL;
+    lastNow = now;
     render(T);
     raf = requestAnimationFrame(frame);
   }
   new IntersectionObserver(([e]) => {
-    if (e.isIntersecting && !visible) { last = performance.now(); raf = requestAnimationFrame(frame); }
+    if (e.isIntersecting && !visible) { lastNow = performance.now(); raf = requestAnimationFrame(frame); }
     if (!e.isIntersecting && visible) cancelAnimationFrame(raf);
     visible = e.isIntersecting;
   }).observe(root);

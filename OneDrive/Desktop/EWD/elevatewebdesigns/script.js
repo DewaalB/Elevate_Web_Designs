@@ -17,18 +17,39 @@ const utmParams = (() => {
   };
 })();
 
-/* ── SCROLL PROGRESS ── */
-const prog = document.getElementById('scroll-progress');
-window.addEventListener('scroll', () => {
-  const pct = window.scrollY / (document.body.scrollHeight - window.innerHeight) * 100;
-  prog.style.width = pct + '%';
-}, { passive: true });
-
-/* ── BACK TO TOP ── */
+/* ── SCROLL: progress bar, back-to-top, nav background ──
+   One passive listener, and the work happens at most once per frame. The
+   page height is measured only when it can change (resize / content
+   change), never inside the scroll handler, so scrolling never forces a
+   layout. The progress bar moves with transform: scaleX (compositor only)
+   rather than width. */
+const prog      = document.getElementById('scroll-progress');
 const backToTop = document.getElementById('back-to-top');
+const nav       = document.getElementById('nav');
+let scrollMax = 1, vh = innerHeight, scrollTicking = false;
+let navScrolled = null, topShown = null;
+
+function measureScroll() {
+  vh = innerHeight;
+  scrollMax = Math.max(1, document.documentElement.scrollHeight - vh);
+  onScrollFrame();
+}
+function onScrollFrame() {
+  scrollTicking = false;
+  const y = scrollY;
+  prog.style.transform = `scaleX(${Math.min(1, y / scrollMax)})`;
+  const scrolled = y > 50, showTop = y > vh;
+  if (scrolled !== navScrolled) nav.classList.toggle('scrolled', navScrolled = scrolled);
+  if (showTop !== topShown) backToTop.classList.toggle('show', topShown = showTop);
+}
 window.addEventListener('scroll', () => {
-  backToTop.classList.toggle('show', window.scrollY > window.innerHeight);
+  if (!scrollTicking) { scrollTicking = true; requestAnimationFrame(onScrollFrame); }
 }, { passive: true });
+window.addEventListener('resize', measureScroll, { passive: true });
+// Its first callback comes right after the first layout, so measuring there
+// costs nothing extra (reading scrollHeight during start-up would force one)
+new ResizeObserver(measureScroll).observe(document.body);
+
 backToTop.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
 
 /* ── COPY TO CLIPBOARD (phone / email) ── */
@@ -48,6 +69,7 @@ document.querySelectorAll('.copy-btn').forEach(btn => {
       ta.remove();
     }
     const originalLabel = btn.getAttribute('aria-label');
+    showToast('Copied', `${text} is on your clipboard.`);
     btn.classList.add('copied');
     btn.setAttribute('aria-label', 'Copied!');
     setTimeout(() => {
@@ -63,30 +85,35 @@ const cursor   = document.getElementById('cursor');
 const ring     = document.getElementById('cursor-ring');
 let mx = 0, my = 0, rx = 0, ry = 0;
 
+/* Moved with transform (compositor only, no layout), at most once a frame,
+   and the trailing ring's loop stops once it has caught up with the
+   pointer, so a still mouse costs nothing. The translate(-50%,-50%)
+   centring from style.css is kept in the transform. */
 if (!isMobile()) {
+  let cursorFrame = 0;
+  const place = (el, x, y) => { el.style.transform = `translate3d(${x}px,${y}px,0) translate(-50%,-50%)`; };
+
+  function animCursor() {
+    place(cursor, mx, my);
+    rx += (mx - rx) * 0.12; ry += (my - ry) * 0.12;
+    if (Math.abs(mx - rx) < 0.1 && Math.abs(my - ry) < 0.1) { rx = mx; ry = my; }
+    place(ring, rx, ry);
+    cursorFrame = (rx !== mx || ry !== my) ? requestAnimationFrame(animCursor) : 0;
+  }
+
   document.addEventListener('mousemove', e => {
     mx = e.clientX; my = e.clientY;
-    cursor.style.left = mx + 'px'; cursor.style.top = my + 'px';
+    if (!cursorFrame) cursorFrame = requestAnimationFrame(animCursor);
+  }, { passive: true });
+
+  const hoverable = el => el && el.closest && el.closest('a, button');
+  document.addEventListener('mouseover', e => {
+    if (hoverable(e.target)) document.body.classList.add('cursor-hover');
   });
-
-  function animRing() {
-    rx += (mx - rx) * 0.12; ry += (my - ry) * 0.12;
-    ring.style.left = rx + 'px'; ring.style.top = ry + 'px';
-    requestAnimationFrame(animRing);
-  }
-  animRing();
-
-  document.querySelectorAll('a, button').forEach(el => {
-    el.addEventListener('mouseenter', () => document.body.classList.add('cursor-hover'));
-    el.addEventListener('mouseleave', () => document.body.classList.remove('cursor-hover'));
+  document.addEventListener('mouseout', e => {
+    if (hoverable(e.target) && !hoverable(e.relatedTarget)) document.body.classList.remove('cursor-hover');
   });
 }
-
-/* ── NAV SCROLL ── */
-const nav = document.getElementById('nav');
-window.addEventListener('scroll', () => {
-  nav.classList.toggle('scrolled', window.scrollY > 50);
-}, { passive: true });
 
 /* ── MOBILE MENU (slide-in side panel) ── */
 const hamburger        = document.getElementById('hamburger');
@@ -118,23 +145,76 @@ document.addEventListener('keydown', (e) => {
    rendered at a fixed desktop size (1440x900, set in style.css) then
    scaled down to fit the card at whatever width it's actually displayed
    at — recalculated on resize so it stays correct across breakpoints.
-   The card's background-image (the old screenshot) is visible until the
+   The card's background-image (a screenshot) is visible until the
    iframe reports itself loaded, so a slow or unreachable client site
-   never leaves a blank card. */
+   never leaves a blank card.
+
+   Each preview is a whole website (its own scripts, images and database
+   connection, several MB), so none of them load with the page. The
+   iframe's address waits in data-src and is only set for the card in the
+   centre of the carousel, once the page has finished loading and the
+   carousel is close to the screen. The side cards keep their screenshots
+   (style.css hides their iframes). */
 const LIVE_PREVIEW_WIDTH = 1440;
+let pageLoaded = document.readyState === 'complete';
+let carouselNear = false;
+
+function wakeLivePreviews() {
+  if (!pageLoaded || !carouselNear) return;
+  const frame = document.querySelector('.portfolio-item.is-active .live-preview-frame[data-src]');
+  if (!frame) return;
+  frame.src = frame.dataset.src;
+  frame.removeAttribute('data-src');
+}
+
 document.querySelectorAll('.live-preview').forEach(card => {
   const frame = card.querySelector('.live-preview-frame');
   if (!frame) return;
 
-  const rescale = () => {
-    const scale = card.clientWidth / LIVE_PREVIEW_WIDTH;
-    frame.style.transform = `scale(${scale})`;
-  };
-  rescale();
-  new ResizeObserver(rescale).observe(card);
+  // Sized from the ResizeObserver entry (fires after layout, before paint),
+  // never by reading clientWidth while the page is still being built
+  new ResizeObserver(([entry]) => {
+    frame.style.transform = `scale(${entry.contentRect.width / LIVE_PREVIEW_WIDTH})`;
+  }).observe(card);
 
   frame.addEventListener('load', () => frame.classList.add('loaded'));
 });
+
+{
+  const pf = document.getElementById('pf-carousel');
+  if (pf) {
+    new IntersectionObserver(([entry]) => {
+      carouselNear = entry.isIntersecting;
+      wakeLivePreviews();
+    }, { rootMargin: '400px 0px' }).observe(pf);
+  }
+  if (!pageLoaded) window.addEventListener('load', () => { pageLoaded = true; wakeLivePreviews(); }, { once: true });
+}
+
+/* ── PRE-RENDER SKIPPED SECTIONS ──
+   style.css skips laying out off-screen sections (content-visibility) so
+   the first load is fast. Left at that, each section would be laid out the
+   moment it scrolls into view, which shows up as a hitch mid-scroll (the
+   pricing table is the biggest). So once the page has loaded, sections are
+   laid out ahead of time, nearest first, one per idle moment. */
+{
+  const queue = [...document.querySelectorAll('#services, #portfolio, #portal-demo, #about, #process, #pricing, #faq, #estimator, #skills, #contact, body > footer')];
+  const idle = window.requestIdleCallback || (fn => setTimeout(fn, 50));
+  // One section per idle moment. The hero's animations keep the browser
+  // busy every frame, so idle moments are short (a few ms); waiting for a
+  // long one would mean waiting forever. A short gap between sections
+  // keeps each piece of work on its own, away from scroll frames.
+  const step = () => {
+    const el = queue.shift();
+    if (!el || document.documentElement.classList.contains('cv-all')) return;
+    el.classList.add('cv-ready');
+    void el.offsetHeight; // lay it out now, inside the idle period, not in a later scroll frame
+    if (queue.length) setTimeout(() => idle(step, { timeout: 1500 }), 120);
+  };
+  const start = () => setTimeout(() => idle(step, { timeout: 1500 }), 300);
+  if (document.readyState === 'complete') start();
+  else window.addEventListener('load', start, { once: true });
+}
 
 /* ── PRIVACY POLICY MODAL ──
    Opened from the footer link and from the consent-notice links above
@@ -194,6 +274,9 @@ document.querySelectorAll('a[href^="#"]').forEach(a => {
     const target = document.querySelector(href);
     if (target) {
       e.preventDefault();
+      // Lay out every section first, so the jump lands exactly on the target
+      // even if sections on the way haven't been shown yet (style.css, .cv-all)
+      document.documentElement.classList.add('cv-all');
       target.scrollIntoView({ behavior: 'smooth' });
     }
   });
@@ -204,7 +287,12 @@ const words = ['ONLINE.', 'GROWING.', 'THRIVING.', 'FOUND.', 'ELEVATED.'];
 let wi = 0, ci = 0, deleting = false;
 const typingEl = document.getElementById('typing-el');
 
+// Each letter re-lays out the hero, so typing pauses while it's off screen
+let typingOnScreen = true;
+new IntersectionObserver(([e]) => { typingOnScreen = e.isIntersecting; }).observe(typingEl);
+
 function type() {
+  if (!typingOnScreen || document.hidden) { setTimeout(type, 500); return; }
   const word = words[wi];
   if (!deleting) {
     typingEl.textContent = word.slice(0, ci + 1); ci++;
@@ -218,22 +306,32 @@ function type() {
 setTimeout(type, 1500);
 
 /* ── PARTICLES (debounced resize, only on non-reduced-motion) ── */
-const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+// The live query is for code that runs later (the odometer), so a change to
+// the setting applies without a reload; prefersReduced is the value at load.
+const reduceMotion   = window.matchMedia('(prefers-reduced-motion: reduce)');
+const prefersReduced = reduceMotion.matches;
 const canvas = document.getElementById('particles-canvas');
+const cssCyanRGB = () => getComputedStyle(document.documentElement).getPropertyValue('--cyan-rgb').trim() || '0,212,255';
+// Read on the first frame drawn rather than during start-up, where
+// getComputedStyle would force a style recalculation of the whole page
+let particleRGB = null;
+document.addEventListener('themechange', () => { particleRGB = null; });
 
 if (canvas && !prefersReduced) {
   const ctx = canvas.getContext('2d');
   let pts = [];
   let resizeTimer;
 
-  function resize() {
-    canvas.width  = canvas.offsetWidth;
-    canvas.height = canvas.offsetHeight;
+  function resize(w, h) {
+    canvas.width  = Math.round(w);
+    canvas.height = Math.round(h);
   }
 
   function initPts() {
     pts = [];
-    const n = Math.min(80, Math.floor(canvas.width * canvas.height / 12000));
+    // Fewer points on small screens: the line pass is n², and phones have the least CPU to spare
+    const cap = canvas.width < 700 ? 36 : 80;
+    const n = Math.min(cap, Math.floor(canvas.width * canvas.height / 12000));
     for (let i = 0; i < n; i++) {
       pts.push({
         x:  Math.random() * canvas.width,
@@ -246,12 +344,16 @@ if (canvas && !prefersReduced) {
     }
   }
 
-  resize(); initPts();
-
-  window.addEventListener('resize', () => {
+  // Sized by a ResizeObserver: the first callback arrives after the first
+  // layout (no forced layout at start-up), later ones are debounced
+  let sized = false;
+  new ResizeObserver(([entry]) => {
+    const { width, height } = entry.contentRect;
+    const apply = () => { resize(width, height); initPts(); };
     clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(() => { resize(); initPts(); }, 200);
-  }, { passive: true });
+    if (!sized) { sized = true; apply(); }
+    else resizeTimer = setTimeout(apply, 200);
+  }).observe(canvas);
 
   let mousePt = { x: -9999, y: -9999 };
   const heroSection = document.getElementById('hero');
@@ -265,59 +367,110 @@ if (canvas && !prefersReduced) {
     });
   }
 
+  /* Same look as before, drawn far more cheaply: the colour is set once per
+     frame and alpha varies through globalAlpha, distances are compared
+     squared (no square root unless a line is actually drawn), and lines are
+     grouped into a few opacity bands so each band is one stroke() call
+     instead of one per line. */
+  const BANDS = 6;
+  const bandPaths = () => Array.from({ length: BANDS }, () => []);
+
+  function strokeBands(bands, maxAlpha, width) {
+    ctx.lineWidth = width;
+    for (let b = 0; b < BANDS; b++) {
+      const segs = bands[b];
+      if (!segs.length) continue;
+      ctx.globalAlpha = maxAlpha * (b + 0.5) / BANDS;
+      ctx.beginPath();
+      for (let k = 0; k < segs.length; k += 4) { ctx.moveTo(segs[k], segs[k + 1]); ctx.lineTo(segs[k + 2], segs[k + 3]); }
+      ctx.stroke();
+    }
+  }
+
   function drawParticles() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    pts.forEach(p => {
+    if (!particleRGB) particleRGB = cssCyanRGB();
+    const W = canvas.width, H = canvas.height, color = `rgb(${particleRGB})`;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = color;
+    ctx.strokeStyle = color;
+
+    for (const p of pts) {
       p.x += p.vx; p.y += p.vy;
-      if (p.x < 0 || p.x > canvas.width)  p.vx *= -1;
-      if (p.y < 0 || p.y > canvas.height) p.vy *= -1;
+      if (p.x < 0 || p.x > W) p.vx *= -1;
+      if (p.y < 0 || p.y > H) p.vy *= -1;
+      ctx.globalAlpha = 0.3 + p.a * 0.4;
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(0,212,255,${0.3 + p.a * 0.4})`;
       ctx.fill();
-    });
+    }
 
+    const links = bandPaths(), mouseLinks = bandPaths();
+    const mx2 = mousePt.x, my2 = mousePt.y;
     for (let i = 0; i < pts.length; i++) {
+      const a = pts[i];
       for (let j = i + 1; j < pts.length; j++) {
-        const dx = pts[i].x - pts[j].x, dy = pts[i].y - pts[j].y;
-        const d  = Math.hypot(dx, dy);
-        if (d < 120) {
-          ctx.beginPath();
-          ctx.strokeStyle = `rgba(0,212,255,${0.12 * (1 - d / 120)})`;
-          ctx.lineWidth   = 0.5;
-          ctx.moveTo(pts[i].x, pts[i].y);
-          ctx.lineTo(pts[j].x, pts[j].y);
-          ctx.stroke();
+        const b = pts[j], dx = a.x - b.x, dy = a.y - b.y, d2 = dx * dx + dy * dy;
+        if (d2 < 14400) { // 120²
+          const band = Math.min(BANDS - 1, Math.floor((1 - Math.sqrt(d2) / 120) * BANDS));
+          links[band].push(a.x, a.y, b.x, b.y);
         }
       }
-      const dx = pts[i].x - mousePt.x, dy = pts[i].y - mousePt.y;
-      const d  = Math.hypot(dx, dy);
-      if (d < 160) {
-        ctx.beginPath();
-        ctx.strokeStyle = `rgba(0,212,255,${0.3 * (1 - d / 160)})`;
-        ctx.lineWidth   = 0.8;
-        ctx.moveTo(pts[i].x, pts[i].y);
-        ctx.lineTo(mousePt.x, mousePt.y);
-        ctx.stroke();
+      const dx = a.x - mx2, dy = a.y - my2, d2 = dx * dx + dy * dy;
+      if (d2 < 25600) { // 160²
+        const band = Math.min(BANDS - 1, Math.floor((1 - Math.sqrt(d2) / 160) * BANDS));
+        mouseLinks[band].push(a.x, a.y, mx2, my2);
       }
     }
-    requestAnimationFrame(drawParticles);
+    strokeBands(links, 0.12, 0.5);
+    strokeBands(mouseLinks, 0.3, 0.8);
+    ctx.globalAlpha = 1;
   }
-  drawParticles();
+
+  // Only animate while the hero is on screen and the tab is visible
+  let particleFrame = 0, heroOnScreen = true;
+  const loop = () => { drawParticles(); particleFrame = requestAnimationFrame(loop); };
+  const syncParticles = () => {
+    const run = heroOnScreen && !document.hidden;
+    if (run && !particleFrame) particleFrame = requestAnimationFrame(loop);
+    if (!run && particleFrame) { cancelAnimationFrame(particleFrame); particleFrame = 0; }
+  };
+  new IntersectionObserver(([e]) => { heroOnScreen = e.isIntersecting; syncParticles(); }).observe(canvas);
+  document.addEventListener('visibilitychange', syncParticles);
+  syncParticles();
 }
 
 /* ── SERVICE CARD TILT (desktop only) ── */
 if (!isMobile()) {
+  // The card is measured once on entry (not on every mousemove) and the
+  // tilt is applied at most once per frame. A scroll moves the card under a
+  // still pointer, so it drops the measurement and the next move re-measures.
+  let forgetTiltRect = () => {};
+  window.addEventListener('scroll', () => forgetTiltRect(), { passive: true });
   document.querySelectorAll('.service-card').forEach(card => {
-    card.addEventListener('mousemove', e => {
-      const r = card.getBoundingClientRect();
-      const x = (e.clientX - r.left) / r.width;
-      const y = (e.clientY - r.top)  / r.height;
+    let r = null, ex = 0, ey = 0, frame = 0;
+    const apply = () => {
+      frame = 0;
+      if (!r) return;
+      const x = (ex - r.left) / r.width;
+      const y = (ey - r.top)  / r.height;
       card.style.transform = `perspective(600px) rotateY(${(x - 0.5) * 6}deg) rotateX(${(0.5 - y) * 6}deg)`;
       card.style.setProperty('--mx', x * 100 + '%');
       card.style.setProperty('--my', y * 100 + '%');
+    };
+    card.addEventListener('mouseenter', () => {
+      r = card.getBoundingClientRect();
+      forgetTiltRect = () => { r = null; };
     });
-    card.addEventListener('mouseleave', () => { card.style.transform = ''; });
+    card.addEventListener('mousemove', e => {
+      if (!r) r = card.getBoundingClientRect();
+      ex = e.clientX; ey = e.clientY;
+      if (!frame) frame = requestAnimationFrame(apply);
+    }, { passive: true });
+    card.addEventListener('mouseleave', () => {
+      r = null;
+      cancelAnimationFrame(frame); frame = 0;
+      card.style.transform = '';
+    });
   });
 }
 
@@ -469,10 +622,12 @@ function calcEstimate() {
   const monthly = payMode === 'monthly';
 
   // Headline: the monthly plan, or the once-off build cost
-  document.getElementById('est-price-label').textContent = monthly ? 'Your Monthly Plan' : 'Estimated Website Cost';
-  document.getElementById('est-low').innerHTML = monthly
-    ? `${fmt(m.perMonth)}<span class="est-per">/mo</span>`
-    : fmt(q.low);
+  const priceLabel = monthly ? 'Your Monthly Plan' : 'Estimated Website Cost';
+  const priceText  = monthly ? fmt(m.perMonth) : fmt(q.low);
+  document.getElementById('est-price-label').textContent = priceLabel;
+  setOdometer(document.getElementById('est-low'), priceText);
+  document.getElementById('est-low-per').hidden = !monthly;
+  updateEstBar(priceLabel, priceText, monthly);
   document.getElementById('est-price-alt').innerHTML = monthly
     ? `${m.term}-month minimum · hosting &amp; ${q.careLabel} included`
     : `or <strong>${fmt(PRICING.monthlyFor(q.buildTotal))}/mo</strong> on a monthly plan, hosting &amp; care included`;
@@ -497,7 +652,7 @@ function calcEstimate() {
   document.getElementById('est-rev-val').textContent      = q.revAmt > 0 ? fmt(q.revAmt) : 'R0';
   document.getElementById('est-urgency-val').textContent  = q.urgencyAmt > 0 ? fmt(q.urgencyAmt) + ' (rush)' : 'R0';
   document.getElementById('est-total-label').textContent  = monthly ? 'Or pay once-off' : 'Estimated Total';
-  document.getElementById('est-total-val').textContent    = fmt(q.low);
+  setOdometer(document.getElementById('est-total-val'), fmt(q.low));
 
   document.getElementById('val-pages').textContent     = pages;
   document.getElementById('val-revisions').textContent = revisions;
@@ -590,8 +745,9 @@ estCtaBtn.addEventListener('click', () => {
 
   // Log the quote to the manager dashboard in the background (best-effort —
   // a visitor's quote and WhatsApp message are never blocked by this).
-  if (window.__db) {
-    window.__add(window.__col(window.__db, 'leads'), {
+  // Firebase loads on demand (firebase-init.js); usually it's already warm by now.
+  (window.__fbReady ? window.__fbReady() : Promise.reject(new Error('Firebase loader missing')))
+    .then(db => window.__add(window.__col(db, 'leads'), {
       name,
       phone,
       email:     'Not provided',
@@ -600,27 +756,184 @@ estCtaBtn.addEventListener('click', () => {
       source:    'website_estimator',
       createdAt: window.__ts(),
       ...utmParams
-    }).catch(err => console.error('Could not save estimator quote to dashboard:', err));
-  }
+    }))
+    .catch(err => console.error('Could not save estimator quote to dashboard:', err));
 
   notifyAdmin(name, 'Custom Estimate');
 });
 
+/* ── MOBILE PRICE BAR ──
+   Where the estimate panel stacks below the options (.est-result is
+   position: static, so there's no sticky sidebar), a slim bar at the foot
+   of the screen keeps the live price in view while the visitor works
+   through the options. It shows only while the options are on screen, and
+   steps aside once the panel itself (price, breakdown, name and number
+   fields) comes into view, or while a text field has focus, so it never
+   sits over the on-screen keyboard. Tapping it scrolls to the full estimate.
+   It's a pointer shortcut that repeats #est-low, so it's aria-hidden and not
+   focusable; screen readers get the price from #est-live instead, once,
+   after the visitor stops changing options (not at every slider step). */
+const estResult   = document.querySelector('.est-result');
+const estControls = document.querySelector('.est-controls');
+const estBar      = document.getElementById('est-bar');
+const estBarLabel = document.getElementById('est-bar-label');
+const estBarNum   = document.getElementById('est-bar-num');
+const estBarPer   = document.getElementById('est-bar-per');
+const estLive     = document.getElementById('est-live');
+let barStacked = false, barControlsIn = false, barPanelIn = false, barTyping = false, barShown = false;
+
+function syncEstBar() {
+  const show = barStacked && barControlsIn && !barPanelIn && !barTyping;
+  if (show === barShown) return;
+  barShown = show;
+  estBar.classList.toggle('show', show);
+  // Keeps anything scrolled into view (e.g. a focused option) clear of the bar
+  document.documentElement.classList.toggle('est-bar-on', show);
+}
+
+// Read in the observer callback and on resize, when style is already up
+// to date, so it never forces a recalculation during start-up
+function checkEstLayout() {
+  barStacked = getComputedStyle(estResult).position === 'static';
+  syncEstBar();
+}
+
+const estBarIO = new IntersectionObserver(entries => {
+  for (const e of entries) {
+    if (e.target === estControls) barControlsIn = e.isIntersecting;
+    else barPanelIn = e.isIntersecting;
+  }
+  checkEstLayout();
+});
+estBarIO.observe(estControls);
+estBarIO.observe(estResult);
+
+let estLayoutFrame = 0;
+window.addEventListener('resize', () => {
+  if (!estLayoutFrame) estLayoutFrame = requestAnimationFrame(() => { estLayoutFrame = 0; checkEstLayout(); });
+}, { passive: true });
+
+const TYPING_FIELD = 'input:not([type=range], [type=checkbox], [type=radio], [type=button], [type=submit]), textarea';
+document.addEventListener('focusin', e => { barTyping = e.target.matches(TYPING_FIELD); syncEstBar(); });
+document.addEventListener('focusout', () => { barTyping = false; syncEstBar(); });
+
+estBar.addEventListener('click', () => {
+  estResult.scrollIntoView({ behavior: reduceMotion.matches ? 'instant' : 'smooth', block: 'start' });
+});
+
+// A function declaration, because calcEstimate() calls it
+let estAnnounced = null, estAnnounceTimer = 0, estClearTimer = 0;
+function updateEstBar(label, price, monthly) {
+  estBarLabel.textContent = label;
+  setOdometer(estBarNum, price);
+  estBarPer.hidden = !monthly;
+
+  const spoken = `${label}: ${price}${monthly ? ' per month' : ''}`;
+  clearTimeout(estAnnounceTimer);
+  if (estAnnounced === null) { estAnnounced = spoken; return; } // page load: nothing changed yet
+  estAnnounceTimer = setTimeout(() => {
+    if (spoken === estAnnounced) return; // e.g. a slider dragged away and back
+    estAnnounced = spoken;
+    estLive.textContent = spoken;
+    // Emptied afterwards so it isn't read a second time when browsing the page
+    clearTimeout(estClearTimer);
+    estClearTimer = setTimeout(() => { estLive.textContent = ''; }, 5000);
+  }, 700);
+}
+
 calcEstimate();
 
-/* ── TOAST ── */
-function showToast(title, msg, isError = false) {
-  const toast = document.getElementById('toast');
-  document.getElementById('toast-title').textContent = title;
-  document.getElementById('toast-msg').textContent   = msg;
-  toast.classList.toggle('error', isError);
-  const iconSVG = isError
-    ? '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#e74c3c" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>'
-    : '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="var(--cyan)" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>';
-  toast.querySelector('.toast-icon').innerHTML = iconSVG;
-  toast.classList.add('show');
-  setTimeout(() => toast.classList.remove('show'), 4500);
+/* ── TOAST STACK ──
+   Each message is its own toast. The newest sits in front; older ones
+   tuck in behind it, offset and scaled down, and the stack fans out into
+   a list while hovered or focused (so an Undo button stays reachable).
+   showToast(title, msg, isError) still works as before; pass an options
+   object instead for { error, action: { label, onClick }, duration }. */
+const toastStack = document.getElementById('toast-stack');
+const MAX_TOASTS = 3;
+const TOAST_ICON_OK  = '<svg viewBox="0 0 24 24" class="tick-draw" aria-hidden="true"><circle cx="12" cy="12" r="10" pathLength="1"/><polyline points="7.5 12.5 10.5 15.5 16.5 9" pathLength="1"/></svg>';
+const TOAST_ICON_ERR = '<svg viewBox="0 0 24 24" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+let toastsExpanded = false;
+let toastCollapseTimer;
+
+const liveToasts = () => [...toastStack.children].filter(t => !t.classList.contains('leaving'));
+
+function layoutToasts() {
+  let y = 0;
+  liveToasts().forEach((t, i) => {
+    t.classList.toggle('front', i === 0);
+    t.style.zIndex = String(MAX_TOASTS + 1 - i);
+    if (toastsExpanded) {
+      t.style.transform = `translateY(${-y}px)`;
+      t.style.opacity = '1';
+      y += t.offsetHeight + 10;
+    } else {
+      t.style.transform = `translateY(${-i * 14}px) scale(${1 - i * 0.06})`;
+      t.style.opacity = String(1 - i * 0.25);
+    }
+  });
+  toastStack.classList.toggle('expanded', toastsExpanded);
 }
+
+function dismissToast(t) {
+  if (t.classList.contains('leaving')) return;
+  clearTimeout(t._timer);
+  t.classList.add('leaving');
+  t.style.transform += ' translateY(16px) scale(0.96)';
+  t.style.opacity = '0';
+  t.style.pointerEvents = 'none';
+  if (t.contains(document.activeElement)) document.activeElement.blur();
+  layoutToasts();
+  setTimeout(() => t.remove(), 450);
+}
+
+function showToast(title, msg, opts = {}) {
+  if (typeof opts === 'boolean') opts = { error: opts };
+  const { error = false, action = null, duration = action ? 6500 : 4500 } = opts;
+
+  const t = document.createElement('div');
+  t.className = 'toast' + (error ? ' error' : '');
+  t.innerHTML = `<div class="toast-icon">${error ? TOAST_ICON_ERR : TOAST_ICON_OK}</div><div class="toast-body"><strong></strong><span></span></div>`;
+  t.querySelector('strong').textContent = title;
+  t.querySelector('.toast-body span').textContent = msg;
+  if (action) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'toast-action';
+    b.textContent = action.label;
+    b.addEventListener('click', () => { action.onClick(); dismissToast(t); });
+    t.append(b);
+  }
+  t.addEventListener('click', e => { if (!e.target.closest('.toast-action')) dismissToast(t); });
+
+  toastStack.prepend(t);
+  liveToasts().slice(MAX_TOASTS).forEach(dismissToast);
+  // Two frames: let the entry state (below, faded) paint before moving it into place
+  requestAnimationFrame(() => requestAnimationFrame(layoutToasts));
+
+  // Don't pull a toast out from under someone who is reading or using it
+  const expire = () => { if (toastsExpanded) t._timer = setTimeout(expire, 1500); else dismissToast(t); };
+  t._timer = setTimeout(expire, duration);
+  return t;
+}
+
+function setToastsExpanded(open) {
+  clearTimeout(toastCollapseTimer);
+  if (open === toastsExpanded) return;
+  toastsExpanded = open;
+  layoutToasts();
+}
+toastStack.addEventListener('mouseover', () => setToastsExpanded(true));
+toastStack.addEventListener('focusin', () => setToastsExpanded(true));
+toastStack.addEventListener('mouseout', e => {
+  if (toastStack.contains(e.relatedTarget)) return;
+  // A short grace period, so crossing the gap between two toasts doesn't snap the stack shut
+  clearTimeout(toastCollapseTimer);
+  toastCollapseTimer = setTimeout(() => setToastsExpanded(false), 250);
+});
+toastStack.addEventListener('focusout', e => {
+  if (!toastStack.contains(e.relatedTarget)) setToastsExpanded(false);
+});
 
 /* Clear a field's red-border error state the moment the visitor starts fixing it. */
 ['name', 'email', 'message', 'est-name', 'est-phone'].forEach(id => {
@@ -645,13 +958,19 @@ if (submitBtn) {
       showToast('Missing fields', 'Please fill in your name, email and message.', true);
       return;
     }
-    if (!window.__db) {
-      showToast('Not connected', 'Firebase is not configured yet. Please add your Firebase config.', true);
-      return;
-    }
-
     submitBtn.disabled    = true;
     submitBtn.textContent = 'Sending...';
+
+    // Firebase loads on demand (firebase-init.js); usually it's already warm by now.
+    let db;
+    try {
+      db = await window.__fbReady();
+    } catch {
+      showToast('Not connected', 'Please check your connection, or try WhatsApp or email instead.', true);
+      submitBtn.innerHTML = 'Send Message ' + sendIcon();
+      submitBtn.disabled  = false;
+      return;
+    }
 
     // Carry the live estimator figure along when "Custom Quote" is picked,
     // so it lands in the manager dashboard without cluttering what the
@@ -661,7 +980,7 @@ if (submitBtn) {
       : '';
 
     try {
-      await window.__add(window.__col(window.__db, 'leads'), {
+      await window.__add(window.__col(db, 'leads'), {
         name,
         phone:     phone || '',
         email,
@@ -672,7 +991,7 @@ if (submitBtn) {
         ...utmParams
       });
 
-      submitBtn.innerHTML = '✓ Message Sent! ' + sendIcon();
+      submitBtn.innerHTML = tickIcon() + ' Message Sent!';
       submitBtn.classList.add('sent');
       showToast('Message received! 🎉', "I'll get back to you within 24 hours.");
       notifyAdmin(name, pkg || 'General enquiry');
@@ -697,6 +1016,692 @@ if (submitBtn) {
   });
 }
 
+function tickIcon() {
+  return '<svg class="btn-tick tick-draw" viewBox="0 0 24 24" aria-hidden="true"><polyline points="4 12.5 9.5 18 20 6.5" pathLength="1"/></svg>';
+}
+
 function sendIcon() {
   return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>`;
 }
+/* ══════════════════════════════════════════
+   UI TRANSITIONS
+   1 theme wipe · 2 odometer · 3 text decode · 5 avatar fan-out ·
+   9 depth carousel · 4/7/10 portal demo (drag lift, swipe actions,
+   delete collapse). 6 toast stack and 8 checkmark draw are above.
+   Each respects prefers-reduced-motion.
+══════════════════════════════════════════ */
+
+/* ── 2. NUMBER ODOMETER ──
+   setOdometer(el, 'R2,875') turns each digit into a 0–9 strip that rolls
+   (translateY) to its new value. If the shape of the number changes
+   (R999 -> R1,049) the columns are rebuilt and roll up from 0. A
+   function declaration, because calcEstimate() calls it while this file
+   is still loading. */
+function setOdometer(el, text) {
+  if (!el) return;
+  let sr  = el.querySelector(':scope > .odo-sr');
+  let vis = el.querySelector(':scope > .odo-vis');
+  if (!vis) {
+    el.textContent = '';
+    sr  = document.createElement('span');
+    sr.className = 'odo-sr visually-hidden';
+    vis = document.createElement('span');
+    vis.className = 'odo-vis';
+    vis.setAttribute('aria-hidden', 'true');
+    el.append(sr, vis);
+  }
+  sr.textContent = text;
+
+  const shape = text.replace(/\d/g, '#');
+  if (vis.dataset.shape !== shape) {
+    vis.dataset.shape = shape;
+    vis.textContent = '';
+    const strip = '<span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span>';
+    for (const ch of text) {
+      if (/\d/.test(ch)) {
+        const col = document.createElement('span');
+        col.className = 'odo-col';
+        col.innerHTML = `<span class="odo-ph">0</span><span class="odo-strip">${strip}</span>`;
+        vis.append(col);
+      } else {
+        vis.append(document.createTextNode(ch));
+      }
+    }
+    vis._fresh = true;
+  }
+
+  vis._digits = text.match(/\d/g) || [];
+  // Reduced motion: no roll-up from 0, the digits are simply set (and the
+  // global reduced-motion CSS makes the transition instant)
+  if (!vis._fresh || reduceMotion.matches) { vis._fresh = false; rollOdometer(vis); return; }
+  // New strips must be drawn once at 0 before they move, or there is nothing
+  // to animate from. Waiting two frames does that without forcing a layout
+  // (the old offsetWidth read re-laid out the whole page for every number).
+  if (!vis._queued) {
+    vis._queued = true;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      vis._queued = false; vis._fresh = false;
+      rollOdometer(vis);
+    }));
+  }
+}
+
+function rollOdometer(vis) {
+  const digits = vis._digits;
+  const strips = vis.querySelectorAll('.odo-strip');
+  // .odo-quick (the estimator price) settles in about 400ms: a 0.32s roll
+  // (style.css) plus at most 4 x 0.02s stagger. Reduced motion: no stagger.
+  const stagger = reduceMotion.matches ? 0 : vis.parentElement.classList.contains('odo-quick') ? 0.02 : 0.06;
+  strips.forEach((s, i) => {
+    const y = `translateY(${-(digits[i] || 0)}em)`;
+    if (s.style.transform === y) return;
+    s.style.transitionDelay = `${(strips.length - 1 - i) * stagger}s`;
+    s.style.transform = y;
+  });
+}
+
+/* Static numbers marked data-odo (hero figures, pricing cards) start at
+   zero and roll up to their value: the hero ones on load, the rest when
+   they scroll into view. Reduced motion: they're left as plain text. */
+if (!prefersReduced) {
+  const primeOdo = el => {
+    const final = el.textContent.trim();
+    setOdometer(el, final.replace(/\d/g, '0'));
+    el.querySelector('.odo-sr').textContent = final;
+    return final;
+  };
+  document.querySelectorAll('[data-odo]').forEach(el => {
+    const final = primeOdo(el);
+    if (el.closest('#hero')) {
+      setTimeout(() => setOdometer(el, final), 650);
+      return;
+    }
+    const io = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      setTimeout(() => setOdometer(el, final), 250);
+      io.disconnect();
+    }, { threshold: 0.6 });
+    io.observe(el);
+  });
+}
+
+/* ── 1. THEME TOGGLE WITH LIQUID DOTS ──
+   The new theme arrives as a splatter of small liquid dots, scattered
+   unevenly and landing outward from the click, which swell and run
+   together until they cover the screen (View Transitions API; the new
+   snapshot is clipped to the union of the dots).
+   Browsers without the API, and reduced motion, just switch. The choice is
+   remembered; theme-init.js applies it before first paint on the next visit. */
+const themeToggle = document.getElementById('theme-toggle');
+const isLight = () => document.documentElement.dataset.theme === 'light';
+
+function syncThemeToggle() {
+  themeToggle.setAttribute('aria-label', isLight() ? 'Switch to dark theme' : 'Switch to light theme');
+}
+
+function applyTheme(theme) {
+  if (theme === 'light') document.documentElement.dataset.theme = 'light';
+  else delete document.documentElement.dataset.theme;
+  try { localStorage.setItem('ewd-theme', theme); } catch { /* not saved, still applied */ }
+  syncThemeToggle();
+  document.dispatchEvent(new CustomEvent('themechange', { detail: theme }));
+}
+
+if (themeToggle) {
+  syncThemeToggle();
+  themeToggle.addEventListener('click', e => {
+    const next = isLight() ? 'dark' : 'light';
+    if (!document.startViewTransition || prefersReduced) { applyTheme(next); return; }
+
+    // From the click point, or the button's centre for a keyboard press
+    const r = themeToggle.getBoundingClientRect();
+    const x = e.detail ? e.clientX : r.left + r.width / 2;
+    const y = e.detail ? e.clientY : r.top + r.height / 2;
+    const drops = waterDrops(x, y);
+
+    const transition = document.startViewTransition(() => applyTheme(next));
+    transition.ready.then(() => {
+      document.documentElement.animate(dropKeyframes(drops), {
+        duration: 1300, easing: 'linear', fill: 'forwards', pseudoElement: '::view-transition-new(root)'
+      });
+    }).catch(() => { /* transition skipped: the theme is already applied */ });
+  });
+}
+
+/* The liquid dots for one toggle: a splatter of small dots in mixed sizes,
+   scattered unevenly (random positions, never a grid), with tiny satellite
+   droplets beside some of them. They land in a wave outward from the click,
+   wobble as they settle, swell slowly, then flood together so the new theme
+   covers the whole screen. Every dot ends far larger than the screen, so
+   coverage at the end is guaranteed however they happened to land. */
+function waterDrops(x, y) {
+  const W = innerWidth, H = innerHeight;
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const diag = Math.hypot(W, H);
+  const reach = Math.hypot(Math.max(x, W - x), Math.max(y, H - y)); // click to the farthest corner
+  const small = Math.min(W, H) < 600;
+  const count = small ? 22 : 34;
+  const drops = [];
+
+  // The first drop, right where the click was
+  drops.push({ x, y, r0: small ? 16 : 22, start: 0, swell: 0.5 });
+
+  // Scatter: random positions with a loose, varying minimum gap, so some
+  // dots sit close together and others leave wide gaps (uneven, not even)
+  let tries = 0;
+  while (drops.length < count && tries++ < 600) {
+    const px = rand(-0.03, 1.03) * W, py = rand(-0.03, 1.03) * H;
+    const gap = rand(30, small ? 80 : 130);
+    if (drops.some(d => Math.hypot(d.x - px, d.y - py) < gap)) continue;
+    const big = Math.random() < 0.3;
+    const dist = Math.hypot(px - x, py - y) / reach;          // 0 at the click, 1 at the far corner
+    const start = Math.min(0.55, 0.03 + dist * 0.42 + rand(-0.04, 0.08));
+    drops.push({
+      x: px, y: py,
+      r0: big ? rand(18, small ? 26 : 34) : rand(5, small ? 12 : 15),
+      start,
+      swell: Math.min(0.82, Math.max(start + 0.18, rand(0.5, 0.72))),
+    });
+    // A satellite droplet or two thrown off beside some of them
+    if (Math.random() < 0.45) {
+      const n = Math.random() < 0.4 ? 2 : 1;
+      for (let k = 0; k < n; k++) {
+        const ang = rand(0, Math.PI * 2), off = rand(14, 34);
+        drops.push({
+          x: px + Math.cos(ang) * off, y: py + Math.sin(ang) * off,
+          r0: rand(2.5, 6), start: Math.min(0.6, start + rand(0.02, 0.07)),
+          swell: Math.min(0.86, start + rand(0.3, 0.45)),
+        });
+      }
+    }
+  }
+  drops.forEach(d => { d.rEnd = diag * rand(0.55, 0.8); });
+  return drops;
+}
+
+/* clip-path keyframes for the dots. Every frame is one path with the same
+   commands (two arcs per dot), so the browser blends between frames; each
+   dot's own size curve is worked out here, frame by frame:
+   land (pop out past its size and wobble back, like liquid settling),
+   creep (grow a little), then flood (accelerate out until they all merge). */
+function dropKeyframes(drops, steps = 48) {
+  const clamp = v => Math.min(1, Math.max(0, v));
+  const land = t => 1 - Math.exp(-6 * t) * Math.cos(9 * t); // 0 → overshoots past 1 → settles at 1
+  const circle = (cx, cy, r) => {
+    const R = r.toFixed(1);
+    return `M${(cx - r).toFixed(1)},${cy.toFixed(1)} a${R},${R} 0 1,0 ${(2 * r).toFixed(1)},0 a${R},${R} 0 1,0 ${(-2 * r).toFixed(1)},0z`;
+  };
+  const radius = (d, t) => {
+    if (t <= d.start) return 0;
+    const lt = (t - d.start) / 0.14;                          // landing takes 14% of the animation
+    let r = d.r0 * (lt >= 1 ? 1 : Math.max(0, land(lt)));
+    r *= 1 + 0.6 * clamp((t - d.start) / Math.max(0.01, d.swell - d.start)); // slow creep while waiting
+    if (t > d.swell) {
+      const f = clamp((t - d.swell) / (1 - d.swell));
+      r += (d.rEnd - r) * f * f * f;                          // flood: slow, then fast
+    }
+    return r;
+  };
+  const frames = [];
+  for (let s = 0; s <= steps; s++) {
+    const t = s / steps;
+    frames.push({ clipPath: `path('${drops.map(d => circle(d.x, d.y, radius(d, t))).join(' ')}')`, offset: t });
+  }
+  return frames;
+}
+
+/* ── 3. TEXT DECODE ──
+   The highlighted word in each section heading shows as random
+   characters when it scrolls into view, then locks into the real word
+   letter by letter, left to right. The heading's accessible name is held
+   steady while it runs. */
+if (!prefersReduced) {
+  const GLYPHS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#%&';
+
+  const decode = el => {
+    const final = el.textContent;
+    const chars = [...final];
+    const heading = el.closest('h2');
+    if (heading) heading.setAttribute('aria-label', heading.textContent.replace(/\s+/g, ' ').trim());
+    const duration = 500 + chars.length * 55;
+    const start = performance.now();
+    let lastSwap = 0;
+
+    const frame = now => {
+      const t = (now - start) / duration;
+      if (t >= 1) {
+        el.textContent = final;
+        if (heading) heading.removeAttribute('aria-label');
+        return;
+      }
+      if (now - lastSwap > 50) { // swap characters ~20 times a second, not every frame
+        lastSwap = now;
+        el.textContent = chars.map((ch, i) => {
+          if (!/[A-Za-z0-9]/.test(ch)) return ch;
+          return t >= 0.2 + 0.8 * (i / chars.length) ? ch : GLYPHS[Math.floor(Math.random() * GLYPHS.length)];
+        }).join('');
+      }
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  };
+
+  const decodeIO = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      if (!entry.isIntersecting) return;
+      decodeIO.unobserve(entry.target);
+      setTimeout(() => decode(entry.target), 200); // once the heading's fade-in is under way
+    });
+  }, { threshold: 1, rootMargin: '0px 0px -8% 0px' });
+
+  document.querySelectorAll('.section-title .accent').forEach(el => {
+    if (el.children.length === 0) decodeIO.observe(el);
+  });
+}
+
+/* ── 5. AVATAR FAN-OUT ──
+   Hover / focus fans the client avatars out (CSS). Touch screens have no
+   hover, so there it plays once on its own shortly after the page loads. */
+const heroProof = document.getElementById('hero-proof');
+if (heroProof && !prefersReduced && window.matchMedia('(hover: none)').matches) {
+  setTimeout(() => {
+    heroProof.classList.add('fanned');
+    setTimeout(() => heroProof.classList.remove('fanned'), 1600);
+  }, 1500);
+}
+
+/* ── 9. CAROUSEL DEPTH (Client Work) ──
+   The centre card is full size and sharp; the cards either side sit
+   smaller, faded and blurred behind it (CSS reads --o / --abs). Arrows,
+   dots, arrow keys, swiping and clicking a side card all move it. */
+(function initCarousel() {
+  const carousel = document.getElementById('pf-carousel');
+  const track    = document.getElementById('pf-track');
+  if (!carousel || !track) return;
+
+  const items  = [...track.querySelectorAll(':scope > .portfolio-item')];
+  const dotsEl = document.getElementById('pf-dots');
+  const nameEl = document.getElementById('pf-name');
+  const n = items.length;
+  let active = 0;
+
+  const info = items.map(it => ({
+    name: it.querySelector('h3').textContent,
+    tag:  it.querySelector('.portfolio-tag').textContent,
+  }));
+
+  const dots = info.map(({ name }, i) => {
+    const d = document.createElement('button');
+    d.type = 'button';
+    d.className = 'pf-dot';
+    d.setAttribute('aria-label', `Show ${name}`);
+    d.addEventListener('click', () => go(i));
+    dotsEl.append(d);
+    return d;
+  });
+
+  function go(index) {
+    active = (index + n) % n;
+    items.forEach((it, j) => {
+      let o = j - active;
+      if (o > n / 2) o -= n;
+      if (o < -n / 2) o += n;
+      const abs = Math.abs(o);
+      it.style.setProperty('--o', o);
+      it.style.setProperty('--abs', Math.min(abs, 1));
+      it.style.zIndex = String(10 - abs);
+      it.classList.toggle('is-active', o === 0);
+      it.classList.toggle('is-far', abs > 1);
+      it.setAttribute('aria-label', `${j + 1} of ${n}: ${info[j].name}`);
+      it.setAttribute('aria-hidden', String(o !== 0));
+      it.querySelectorAll('a').forEach(a => { a.tabIndex = o === 0 ? 0 : -1; });
+    });
+    dots.forEach((d, j) => d.setAttribute('aria-current', String(j === active)));
+    nameEl.innerHTML = '';
+    const strong = document.createElement('strong');
+    strong.textContent = info[active].name;
+    nameEl.append(strong, ` · ${info[active].tag} · ${active + 1} / ${n}`);
+    wakeLivePreviews(); // the new centre card's live site, if it hasn't loaded yet
+  }
+
+  document.getElementById('pf-prev').addEventListener('click', () => go(active - 1));
+  document.getElementById('pf-next').addEventListener('click', () => go(active + 1));
+  carousel.addEventListener('keydown', e => {
+    if (e.key === 'ArrowLeft')  { e.preventDefault(); go(active - 1); }
+    if (e.key === 'ArrowRight') { e.preventDefault(); go(active + 1); }
+  });
+
+  // Swipe / drag sideways (touch-action: pan-y leaves vertical scrolling to the browser)
+  let sx = null, sy = 0, swiped = false;
+  track.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    sx = e.clientX; sy = e.clientY; swiped = false;
+  });
+  track.addEventListener('pointerup', e => {
+    if (sx === null) return;
+    const dx = e.clientX - sx, dy = e.clientY - sy;
+    sx = null;
+    if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) {
+      swiped = true;
+      go(active + (dx < 0 ? 1 : -1));
+    }
+  });
+  track.addEventListener('pointercancel', () => { sx = null; });
+  track.addEventListener('dragstart', e => e.preventDefault());
+
+  // Clicking a side card brings it to the centre instead of following a link
+  track.addEventListener('click', e => {
+    if (swiped) { e.preventDefault(); e.stopPropagation(); swiped = false; return; }
+    const it = e.target.closest('.portfolio-item');
+    if (it && !it.classList.contains('is-active')) {
+      e.preventDefault();
+      go(items.indexOf(it));
+    }
+  }, true);
+
+  go(0);
+})();
+
+/* ── 4 / 7 / 10. PORTAL DEMO ──
+   Sample leads only: nothing is sent or saved.
+   · Drag lift: drag a row by its handle; it rises with a bigger shadow
+     and the others slide out of the way. Keyboard: arrow keys on the handle.
+   · Swipe actions: swipe a row left to reveal Archive / Delete (or use
+     the ··· button).
+   · Delete collapse: a removed row slides out, its height shrinks to zero
+     and the rows below slide up. Undo is in the toast. */
+(function initPortalDemo() {
+  const list = document.getElementById('demo-list');
+  if (!list) return;
+  const countEl = document.getElementById('demo-count');
+  const emptyEl = document.getElementById('demo-empty');
+  const liveEl  = document.getElementById('demo-live');
+
+  const LEADS = [
+    { av: 'BK', c: '#c87828', name: 'Bakery website',       detail: '5 pages · WhatsApp orders',       status: 'new',       label: 'New' },
+    { av: 'PL', c: '#1a6fd8', name: 'Plumber booking form', detail: 'Online bookings · Google Maps',   status: 'contacted', label: 'Contacted' },
+    { av: 'GY', c: '#e0424a', name: 'Gym member portal',    detail: 'Member logins · class times',     status: 'quoted',    label: 'Quoted' },
+    { av: 'TU', c: '#2f9e4a', name: 'Tutor enrolment',      detail: 'Enrolment forms · parent emails', status: 'new',       label: 'New' },
+    { av: 'SA', c: '#8a5cd6', name: 'Salon online store',   detail: 'Product catalogue · EFT orders',  status: 'contacted', label: 'Contacted' },
+  ];
+
+  const ICON = {
+    grip:    '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="5.5" cy="3.5" r="1.3"/><circle cx="10.5" cy="3.5" r="1.3"/><circle cx="5.5" cy="8" r="1.3"/><circle cx="10.5" cy="8" r="1.3"/><circle cx="5.5" cy="12.5" r="1.3"/><circle cx="10.5" cy="12.5" r="1.3"/></svg>',
+    more:    '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>',
+    archive: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11a1 1 0 001 1h12a1 1 0 001-1V8M10 12h4"/></svg>',
+    trash:   '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>',
+  };
+
+  const esc = str => String(str).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+  const liveRows = () => [...list.children].filter(r => !r._removed);
+  const nameOf = row => row.querySelector('.demo-name').textContent;
+  const announce = msg => { liveEl.textContent = msg; };
+
+  function rowHTML(l) {
+    return `
+      <div class="demo-row-actions">
+        <button type="button" class="demo-act archive" tabindex="-1">${ICON.archive}Archive</button>
+        <button type="button" class="demo-act delete" tabindex="-1">${ICON.trash}Delete</button>
+      </div>
+      <div class="demo-row-main">
+        <button type="button" class="demo-handle" aria-label="Reorder ${esc(l.name)}. Use the up and down arrow keys to move it.">${ICON.grip}</button>
+        <span class="demo-avatar" style="--c:${l.c}" aria-hidden="true">${esc(l.av)}</span>
+        <span class="demo-info"><span class="demo-name">${esc(l.name)}</span><span class="demo-detail">${esc(l.detail)}</span></span>
+        <span class="demo-status ${l.status}">${esc(l.label)}</span>
+        <button type="button" class="demo-more" aria-label="Actions for ${esc(l.name)}" aria-expanded="false">${ICON.more}</button>
+      </div>`;
+  }
+
+  function updateCount() {
+    const n = liveRows().length;
+    setOdometer(countEl, String(n));
+    if (n === 0) {
+      emptyEl.innerHTML = `
+        <svg class="tick-draw" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" pathLength="1"/><polyline points="7.5 12.5 10.5 15.5 16.5 9" pathLength="1"/></svg>
+        <strong>All caught up</strong>
+        <p>That's every sample lead handled.</p>
+        <button type="button" class="demo-reset" data-reset>Bring the sample leads back</button>`;
+      emptyEl.hidden = false;
+    } else {
+      emptyEl.hidden = true;
+    }
+  }
+
+  // Bumped on every reset, so an Undo from before the reset can't bring back a stale row
+  let generation = 0;
+
+  function render() {
+    generation++;
+    list.innerHTML = '';
+    LEADS.forEach(l => {
+      const li = document.createElement('li');
+      li.className = 'demo-row';
+      li._gen = generation;
+      li.innerHTML = rowHTML(l);
+      list.append(li);
+    });
+    updateCount();
+  }
+
+  /* ── Swipe actions ── */
+  function setOpen(row, open) {
+    row.classList.toggle('open', open);
+    row.querySelector('.demo-more').setAttribute('aria-expanded', String(open));
+    row.querySelectorAll('.demo-act').forEach(b => { b.tabIndex = open ? 0 : -1; });
+  }
+  const closeAll = except => list.querySelectorAll('.demo-row.open').forEach(r => { if (r !== except) setOpen(r, false); });
+  const actionsWidth = row => parseFloat(getComputedStyle(row).getPropertyValue('--actions-w')) || 144;
+
+  let suppressClick = false;
+  list.addEventListener('pointerdown', e => {
+    if (e.target.closest('button')) return;
+    const main = e.target.closest('.demo-row-main');
+    if (!main || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    const row = main.parentElement;
+    if (row.classList.contains('removing')) return;
+
+    const aw = actionsWidth(row);
+    const base = row.classList.contains('open') ? -aw : 0;
+    const sx = e.clientX, sy = e.clientY;
+    let mode = null, x = base;
+
+    const onMove = ev => {
+      const dx = ev.clientX - sx, dy = ev.clientY - sy;
+      if (!mode) {
+        if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) {
+          mode = 'swipe';
+          row.classList.add('swiping');
+          closeAll(row);
+          try { main.setPointerCapture(ev.pointerId); } catch { /* pointer already gone */ }
+        } else if (Math.abs(dy) > 8) {
+          stop(); // a vertical scroll, not a swipe
+          return;
+        } else return;
+      }
+      x = base + dx;
+      if (x > 0) x *= 0.25;                     // resist dragging the wrong way
+      if (x < -aw) x = -aw + (x + aw) * 0.3;    // rubber band past the buttons
+      main.style.transform = `translateX(${x}px)`;
+    };
+    const stop = () => {
+      main.removeEventListener('pointermove', onMove);
+      main.removeEventListener('pointerup', onUp);
+      main.removeEventListener('pointercancel', onUp);
+    };
+    const onUp = () => {
+      stop();
+      if (mode !== 'swipe') return;
+      suppressClick = true;
+      row.classList.remove('swiping');
+      main.style.transform = '';
+      setOpen(row, x < -aw * 0.45);
+    };
+    main.addEventListener('pointermove', onMove);
+    main.addEventListener('pointerup', onUp);
+    main.addEventListener('pointercancel', onUp);
+  });
+
+  // Tapping anywhere else closes an open row
+  document.addEventListener('pointerdown', e => {
+    if (!e.target.closest('.demo-row.open')) closeAll();
+  });
+
+  /* ── Drag lift (reorder) ── */
+  list.addEventListener('pointerdown', e => {
+    const handle = e.target.closest('.demo-handle');
+    if (!handle || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    if (list.querySelector('.removing')) return; // wait for a collapse to finish
+    e.preventDefault();
+    closeAll();
+
+    const row  = handle.closest('.demo-row');
+    const rows = liveRows();
+    const from = rows.indexOf(row);
+    const slot = rows.length > 1
+      ? rows[1].getBoundingClientRect().top - rows[0].getBoundingClientRect().top
+      : row.offsetHeight;
+    const startY = e.clientY;
+    let to = from;
+
+    row.classList.add('dragging');
+    row.style.transform = 'scale(1.03)';
+    handle.setPointerCapture(e.pointerId);
+
+    const onMove = ev => {
+      const minDy = -from * slot - 12;
+      const maxDy = (rows.length - 1 - from) * slot + 12;
+      const dy = Math.max(minDy, Math.min(maxDy, ev.clientY - startY));
+      row.style.transform = `translateY(${dy}px) scale(1.03)`;
+      to = Math.max(0, Math.min(rows.length - 1, Math.round(from + dy / slot)));
+      rows.forEach((r, i) => {
+        if (r === row) return;
+        let shift = 0;
+        if (from < to && i > from && i <= to) shift = -slot;
+        if (from > to && i < from && i >= to) shift = slot;
+        r.style.transform = shift ? `translateY(${shift}px)` : '';
+      });
+    };
+    const onUp = () => {
+      handle.removeEventListener('pointermove', onMove);
+      handle.removeEventListener('pointerup', onUp);
+      handle.removeEventListener('pointercancel', onUp);
+      // Settle into the new slot, then swap the DOM order with no visible jump
+      row.classList.remove('dragging');
+      row.style.transform = `translateY(${(to - from) * slot}px)`;
+      setTimeout(() => {
+        list.classList.add('no-anim');
+        rows.forEach(r => { r.style.transform = ''; });
+        if (to !== from) list.insertBefore(row, to > from ? rows[to].nextSibling : rows[to]);
+        void list.offsetHeight;
+        list.classList.remove('no-anim');
+        if (to !== from) announce(`${nameOf(row)} moved to position ${to + 1} of ${rows.length}.`);
+      }, 290);
+    };
+    handle.addEventListener('pointermove', onMove);
+    handle.addEventListener('pointerup', onUp);
+    handle.addEventListener('pointercancel', onUp);
+  });
+
+  // Keyboard reorder, animated the same way (FLIP: measure, move, slide from the old spot)
+  function moveRow(row, dir) {
+    const rows = liveRows();
+    const i = rows.indexOf(row), j = i + dir;
+    if (j < 0 || j >= rows.length) return;
+    const before = new Map(rows.map(r => [r, r.getBoundingClientRect().top]));
+    list.insertBefore(row, dir > 0 ? rows[j].nextSibling : rows[j]);
+    rows.forEach(r => {
+      const d = before.get(r) - r.getBoundingClientRect().top;
+      if (d) { r.style.transition = 'none'; r.style.transform = `translateY(${d}px)`; }
+    });
+    void list.offsetHeight;
+    rows.forEach(r => { r.style.transition = ''; r.style.transform = ''; });
+    row.querySelector('.demo-handle').focus();
+    announce(`${nameOf(row)} moved to position ${j + 1} of ${rows.length}.`);
+  }
+
+  /* ── Delete collapse (and Undo) ── */
+  function removeRow(row, kind) {
+    if (row.classList.contains('removing')) return;
+    const name = nameOf(row);
+    const index = liveRows().indexOf(row);
+    const hadFocus = row.contains(document.activeElement);
+
+    row._removed = true;
+    row.style.height = `${row.offsetHeight}px`;
+    row.classList.add('removing');
+    row._timers = [
+      setTimeout(() => row.classList.add('collapsed'), 200),
+      setTimeout(() => {
+        row.remove();
+        row.classList.remove('removing', 'collapsed');
+        setOpen(row, false);
+        row.style.height = '';
+      }, 560),
+    ];
+    updateCount();
+
+    if (hadFocus) {
+      const next = liveRows()[Math.min(index, liveRows().length - 1)];
+      (next ? next.querySelector('.demo-handle') : document.getElementById('demo-reset')).focus();
+    }
+    const verb = kind === 'delete' ? 'deleted' : 'archived';
+    announce(`${name} ${verb}.`);
+    showToast(`Lead ${verb}`, name, { action: { label: 'Undo', onClick: () => restoreRow(row, index) } });
+  }
+
+  function restoreRow(row, index) {
+    if (row._gen !== generation || !row._removed) return;
+    (row._timers || []).forEach(clearTimeout);
+    setOpen(row, false);
+    if (!row.isConnected) {
+      row.classList.add('removing', 'collapsed');
+      const rows = liveRows();
+      list.insertBefore(row, rows[index] || null);
+      void row.offsetHeight;
+    }
+    // Grow back to full height, then slide the row back in
+    row.style.height = `${row.scrollHeight}px`;
+    row.classList.remove('collapsed');
+    setTimeout(() => row.classList.remove('removing'), 160);
+    setTimeout(() => { row.style.height = ''; }, 500);
+    row._removed = false;
+    updateCount();
+    announce(`${nameOf(row)} restored.`);
+  }
+
+  /* ── Clicks and keys ── */
+  list.addEventListener('click', e => {
+    const row = e.target.closest('.demo-row');
+    if (!row) return;
+    if (e.target.closest('.demo-act.archive')) return removeRow(row, 'archive');
+    if (e.target.closest('.demo-act.delete'))  return removeRow(row, 'delete');
+    const more = e.target.closest('.demo-more');
+    if (more) {
+      const open = !row.classList.contains('open');
+      closeAll(row);
+      setOpen(row, open);
+      if (open && e.detail === 0) row.querySelector('.demo-act.archive').focus(); // keyboard
+      return;
+    }
+    if (suppressClick) { suppressClick = false; return; }
+    if (row.classList.contains('open') && !e.target.closest('button')) setOpen(row, false);
+  });
+
+  list.addEventListener('keydown', e => {
+    const handle = e.target.closest('.demo-handle');
+    if (handle && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      e.preventDefault();
+      moveRow(handle.closest('.demo-row'), e.key === 'ArrowUp' ? -1 : 1);
+    }
+    if (e.key === 'Escape') {
+      const row = e.target.closest('.demo-row.open');
+      if (row) { setOpen(row, false); row.querySelector('.demo-more').focus(); }
+    }
+  });
+
+  const reset = () => { render(); announce('Sample leads reset.'); };
+  document.getElementById('demo-reset').addEventListener('click', reset);
+  emptyEl.addEventListener('click', e => { if (e.target.closest('[data-reset]')) reset(); });
+
+  render();
+})();
