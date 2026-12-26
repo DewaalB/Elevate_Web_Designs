@@ -85,16 +85,20 @@ const cursor   = document.getElementById('cursor');
 const ring     = document.getElementById('cursor-ring');
 let mx = 0, my = 0, rx = 0, ry = 0;
 
-/* Moved with transform (compositor only, no layout), at most once a frame,
-   and the trailing ring's loop stops once it has caught up with the
-   pointer, so a still mouse costs nothing. The translate(-50%,-50%)
-   centring from style.css is kept in the transform. */
+/* Moved with the translate property (compositor only, no layout), at most
+   once a frame, and the trailing ring's loop stops once it has caught up
+   with the pointer, so a still mouse costs nothing.
+   Not with transform: style.css grows and shrinks the cursor with the scale
+   property, which the browser applies outside transform, so it multiplied
+   the position too and threw the cursor across the screen on every hover. */
 if (!isMobile()) {
   let cursorFrame = 0;
-  const place = (el, x, y) => { el.style.transform = `translate3d(${x}px,${y}px,0) translate(-50%,-50%)`; };
+  const hand  = document.getElementById('cursor-hand');
+  const place = (el, x, y) => { el.style.translate = `${x}px ${y}px`; };
 
   function animCursor() {
     place(cursor, mx, my);
+    place(hand, mx, my);
     rx += (mx - rx) * 0.12; ry += (my - ry) * 0.12;
     if (Math.abs(mx - rx) < 0.1 && Math.abs(my - ry) < 0.1) { rx = mx; ry = my; }
     place(ring, rx, ry);
@@ -106,13 +110,20 @@ if (!isMobile()) {
     if (!cursorFrame) cursorFrame = requestAnimationFrame(animCursor);
   }, { passive: true });
 
-  const hoverable = el => el && el.closest && el.closest('a, button');
+  // Over these the dot turns into a finger pointer (style.css hides the
+  // computer's own one on the same list, as that can only snap in). Set from
+  // whatever is under the pointer now, so a button that disappears when it's
+  // clicked can't leave the finger behind.
+  const CLICKABLE = 'a, button, .feature-toggle, .care-toggle, .est-range, .toast';
+  const root = document.documentElement;
+  const setHover = on => document.body.classList.toggle('cursor-hover', on);
+  root.classList.add('has-cursor');
   document.addEventListener('mouseover', e => {
-    if (hoverable(e.target)) document.body.classList.add('cursor-hover');
+    // During the theme wipe the browser reports the bare page instead of what's
+    // under the pointer; ignoring that keeps the finger steady on the button
+    if (e.target !== root) setHover(!!(e.target.closest && e.target.closest(CLICKABLE)));
   });
-  document.addEventListener('mouseout', e => {
-    if (hoverable(e.target) && !hoverable(e.relatedTarget)) document.body.classList.remove('cursor-hover');
-  });
+  root.addEventListener('mouseleave', () => setHover(false)); // left the window
 }
 
 /* ── MOBILE MENU (slide-in side panel) ── */

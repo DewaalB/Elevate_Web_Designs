@@ -69,31 +69,52 @@ body {
   box-shadow: 0 0 10px var(--cyan), 0 0 20px var(--blue);
 }
 
+/* Custom cursor: a dot, a trailing ring, and a finger pointer that the dot
+   turns into over anything clickable. script.js sets the position with the
+   translate property (never transitioned); only scale and opacity animate.
+   The negative offsets put the middle of the dot and ring, and the tip of
+   the finger, exactly on the pointer. */
 #cursor {
   width: 10px; height: 10px;
   background: var(--cyan);
   border-radius: 50%;
-  position: fixed; top: 0; left: 0;
+  position: fixed; top: -5px; left: -5px;
   pointer-events: none; z-index: 10000;
-  transform: translate(-50%,-50%);
-  /* Position comes from an inline transform set by script.js each frame, so
-     transform is never transitioned; the hover grow uses the separate scale property */
-  transition: background 0.2s, scale 0.2s;
-  will-change: transform;
+  transition: scale 0.15s ease-out;
+  will-change: translate, scale;
   mix-blend-mode: screen;
 }
 #cursor-ring {
   width: 38px; height: 38px;
   border: 1.5px solid rgba(var(--cyan-rgb),0.45);
   border-radius: 50%;
-  position: fixed; top: 0; left: 0;
+  position: fixed; top: -19px; left: -19px;
   pointer-events: none; z-index: 9999;
-  transform: translate(-50%,-50%);
-  transition: scale 0.18s ease, border-color 0.18s ease;
-  will-change: transform;
+  transition: scale 0.15s ease-out, border-color 0.15s ease-out;
+  will-change: translate, scale;
 }
-body.cursor-hover #cursor { scale: 1.8; background: var(--blue-bright); }
+#cursor-hand {
+  width: 24px; height: 24px;
+  fill: #fff; stroke: #0a0f1a; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
+  position: fixed; top: -2px; left: -8px;
+  pointer-events: none; z-index: 10000;
+  transform-origin: 8px 2px; /* grows out of the fingertip, where the dot was */
+  opacity: 0; scale: 0.3;
+  transition: scale 0.15s ease-out, opacity 0.15s ease-out;
+  will-change: translate, scale, opacity;
+}
+body.cursor-hover #cursor { scale: 0; }
+body.cursor-hover #cursor-hand { opacity: 1; scale: 1; }
 body.cursor-hover #cursor-ring { scale: 1.7; border-color: rgba(45,142,245,0.8); }
+/* The computer's own finger pointer can only snap in, so it's hidden where the
+   drawn one takes over: the same list as CLICKABLE in script.js, and only while
+   the custom cursor is running (it's off at 900px and below). The root itself
+   is what the pointer is over during the theme wipe. */
+@media not all and (max-width: 900px) {
+  .has-cursor, .has-cursor :is(a, button, .feature-toggle, .care-toggle, .est-range, .toast) { cursor: none !important; }
+  .has-cursor .est-range::-webkit-slider-thumb { cursor: none !important; }
+  .has-cursor .est-range::-moz-range-thumb { cursor: none !important; }
+}
 
 nav {
   position: fixed; top:0; left:0; right:0; z-index:100;
@@ -1182,7 +1203,7 @@ img, svg, video, iframe, embed, object {
 
   /* --- Cursor — off on touch --- */
   body { cursor: auto !important; }
-  #cursor, #cursor-ring { display: none !important; }
+  #cursor, #cursor-ring, #cursor-hand { display: none !important; }
   .submit-btn, .hamburger, .close-menu, .wa-bubble,
   .est-cta,
   .plan-cta, .portfolio-item, .feature-toggle { cursor: pointer !important; }
@@ -1453,7 +1474,7 @@ img, svg, video, iframe, embed, object {
    black-on-white output. The FAQ is forced open since a print reader
    can't click to expand it. */
 @media print {
-  #nav, .mobile-menu, .mobile-menu-backdrop, .hamburger, #cursor, #cursor-ring, #scroll-progress,
+  #nav, .mobile-menu, .mobile-menu-backdrop, .hamburger, #cursor, #cursor-ring, #cursor-hand, #scroll-progress,
   #particles-canvas, .grid-overlay, .hero-diagonal, .hero-bg, .hero-visual,
   #whatsapp-float, .back-to-top, .skip-link, .toast-stack, .lead-toast, .theme-toggle, .pf-controls, .est-bar,
   .privacy-overlay, #terms-overlay, .copy-btn, .footer-legal {
@@ -1505,7 +1526,6 @@ img, svg, video, iframe, embed, object {
 }
 [data-theme="light"] #cursor { mix-blend-mode: normal; background: #0a0f1a; }
 [data-theme="light"] #cursor-ring { border-color: rgba(10,15,26,0.4); }
-[data-theme="light"] body.cursor-hover #cursor { background: #0a0f1a; }
 [data-theme="light"] body.cursor-hover #cursor-ring { border-color: rgba(10,15,26,0.75); }
 [data-theme="light"] #particles-canvas { opacity: 0.55; }
 [data-theme="light"] nav.scrolled { box-shadow: 0 4px 24px rgba(15,35,70,0.08); }
