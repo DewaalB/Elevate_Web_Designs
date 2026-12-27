@@ -169,10 +169,7 @@
               <div class="quote-row">
                 <div class="quote-field">
                   <label for="q-pay">Payment</label>
-                  <select id="q-pay">
-                    <option value="monthly">Monthly (12-month minimum)</option>
-                    <option value="once">Once-off</option>
-                  </select>
+                  <select id="q-pay"></select>
                 </div>
                 <div class="quote-field">
                   <label for="q-care">Care plan</label>
@@ -182,7 +179,7 @@
 
               <label class="quote-check">
                 <input type="checkbox" id="q-discount">
-                First-time client discount (R500 off, or credited on monthly)
+                First-time client discount (R500 off)
               </label>
             </div>
 
@@ -204,7 +201,7 @@
                   <button type="button" class="quote-reset" id="q-monthly-reset" hidden title="Reset to calculated monthly">↺ reset</button>
                 </div>
                 <div class="quote-final-input">
-                  <span>R</span><input type="number" id="q-monthly" inputmode="numeric" min="0" step="10"><span>/mo</span>
+                  <span>R</span><input type="number" id="q-monthly" inputmode="numeric" min="0" step="1"><span>/mo</span>
                 </div>
               </div>
               <p class="quote-range" id="q-range"></p>
@@ -297,7 +294,7 @@
     </div>
   </div>
 
-  <script src="pricing.js?v=6140abc83f"></script>
-  <script type="module" src="admin.js?v=4cad4ae4fc"></script>
+  <script src="pricing.js?v=29a86dfff1"></script>
+  <script type="module" src="admin.js?v=659f5b39c9"></script>
 </body>
 </html>

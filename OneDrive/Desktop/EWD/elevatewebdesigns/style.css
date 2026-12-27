@@ -602,8 +602,7 @@ section { padding:6rem 6%; }
   border-radius:100px; padding:0.25rem 0.7rem;
 }
 
-/* What every monthly plan includes — replaces the separate care-plan
-   cards, since care is now part of the monthly price. */
+/* What's included while a client pays monthly, and what's optional after */
 .care-included {
   margin-top:1.5rem; padding:1.25rem 1.5rem;
   background:var(--navy); border:1px solid rgba(var(--cyan-rgb),0.12); border-left:3px solid var(--cyan); border-radius:10px;
@@ -738,7 +737,7 @@ input[type=range].est-range::-moz-range-thumb {
    NOT display:none, which would remove them from keyboard navigation
    entirely. This is what makes the estimator's feature/care pickers
    actually usable without a mouse. */
-.ft-input, .ct-input {
+.ft-input, .ct-input, .pt-input {
   position: absolute; opacity: 0; width: 1px; height: 1px; margin: -1px;
   overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; padding: 0;
 }
@@ -763,8 +762,9 @@ input[type=range].est-range::-moz-range-thumb {
 /* Care plan picker — same visual language as feature-toggle, but a
    single-select group (radio behaviour) rather than independent checkboxes. */
 .care-grid { display: flex; flex-direction: column; gap: 0.6rem; }
-/* Pay monthly / once-off — two radio cards side by side, same look as the care picker */
-.pay-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; margin-bottom: 1.1rem; }
+/* Once-off / 12 / 24 months — radio cards, side by side where they fit, same look as the care picker */
+.pay-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.6rem; margin-bottom: 1.1rem; }
+@media (max-width: 560px) { .pay-grid { grid-template-columns: 1fr; } }
 .est-care-sub { margin-top: 0; margin-bottom: 0.75rem; }
 .care-toggle {
   position: relative;

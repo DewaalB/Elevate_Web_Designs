@@ -37,7 +37,7 @@ export function packageFor(pages) {
 
 /**
  * @param {object} report  a saved Website Growth / SEO audit report
- * @returns {{ host, url, date, overall, areas, pages, sitePages, packageHint, packageMonthly,
+ * @returns {{ host, url, date, overall, areas, pages, sitePages, packageHint, packagePrice,
  *             items, already, carePlanId, careReason, findings, notes }}
  */
 export function recommendQuote(report) {
@@ -128,7 +128,7 @@ export function recommendQuote(report) {
     host: report.rootHost, url: report.homeUrl, date: report.createdAt,
     overall: health.overall, areas: health.areas,
     pages, sitePages, packageHint: packageFor(sitePages),
-    packageMonthly: P.PACKAGES.find(p => p.label === packageFor(sitePages))?.monthly ?? null,
+    packagePrice: P.PACKAGES.find(p => p.label === packageFor(sitePages))?.price ?? null,
     items, already, carePlanId, careReason, findings, notes,
   };
 }

@@ -34,30 +34,28 @@ window.EWD_PRICING = {
     { id: 'social',         label: 'Social Media Links',    price: 250,  desc: 'Buttons linking to your Facebook, Instagram and more' },
   ],
 
-  /* Care plans. On a monthly plan Website Care is included and Business
-     Care is an upgrade (MONTHLY.CARE_UPGRADE). The standalone prices
-     below apply only to sites paid for once-off. */
+  /* Care plans: optional hosting and upkeep. While a client is paying a
+     site off monthly, Website Care is included and Business Care is an
+     upgrade (MONTHLY.CARE_UPGRADE). The standalone prices below apply to
+     sites paid for once-off, and to any site after its last payment. */
   CARE_PLANS: [
     { id: 'none',          label: 'No care plan',            shortLabel: 'No thanks',              price: 0,   desc: "I'll sort hosting and updates myself, or decide later" },
     { id: 'website_care',  label: 'Website Care — R299/mo',  shortLabel: 'Website Care',           price: 299, desc: 'Hosting, SSL, backups, security updates & minor content changes' },
     { id: 'business_care', label: 'Business Care — R499/mo', shortLabel: 'Business Care',          price: 499, desc: 'Everything in Website Care, plus priority support & monthly updates' },
   ],
 
-  /* Monthly plans: the build spread out, with Website Care included.
-     The monthly price follows the package anchors (once-off price ->
-     monthly price) in a straight line between them, rounded up to end
-     in 9, never below FLOOR, and above the last anchor it keeps rising
-     at the same rate as the last stretch. */
+  /* Paying monthly: the once-off price split evenly over a fixed number of
+     payments, with no interest. After the last payment the site is the
+     client's and the payments stop. To offer another period, add it to TERMS. */
   MONTHLY: {
-    TERM_MONTHS:   12,       // minimum term; the site is the client's after this many payments
-    ANCHORS:       [[2999, 299], [5999, 499], [9999, 799]],
-    FLOOR:         299,
+    TERMS:         [12, 24], // months to choose from; the first is the default
     INCLUDED_CARE: 'website_care',
-    CARE_UPGRADE:  200,      // Business Care on a monthly plan (the R299 -> R499 gap)
+    CARE_UPGRADE:  200,      // per month for Business Care while paying (the R299 -> R499 gap)
   },
 
   /* Headline packages (display only — the estimator prices per page).
-     Each one's monthly price is filled in below from MONTHLY.ANCHORS. */
+     index.html shows these prices and their monthly splits as plain text,
+     so update it too when one changes. */
   PACKAGES: [
     { label: 'Starter',      price: 2999 },
     { label: 'Professional', price: 5999 },
@@ -92,33 +90,14 @@ window.EWD_PRICING.fmt = function (n) {
   return 'R' + Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 };
 
-/* Monthly price for a build of `buildTotal` Rand (before any first-time
-   discount, which is credited against the first payments instead).
-   Business Care adds the upgrade; any other care id means the included
-   Website Care. */
-window.EWD_PRICING.monthlyFor = function (buildTotal, careId) {
-  const M = window.EWD_PRICING.MONTHLY;
-  const A = M.ANCHORS;
-  const total = Math.max(0, Number(buildTotal) || 0);
-
-  let raw;
-  if (total <= A[0][0]) {
-    raw = A[0][1];
-  } else {
-    // The segment the total falls in, or the last one when it's past the end
-    let i = 1;
-    while (i < A.length - 1 && total > A[i][0]) i++;
-    const [x0, y0] = A[i - 1], [x1, y1] = A[i];
-    raw = y0 + (total - x0) * (y1 - y0) / (x1 - x0);
-  }
-
-  // Round up to the next price ending in 9 (the epsilon absorbs float noise,
-  // so an exact anchor like 499 stays 499 rather than becoming 509)
-  const base = Math.max(M.FLOOR, Math.ceil((raw + 1 - 1e-6) / 10) * 10 - 1);
-  return base + (careId === 'business_care' ? M.CARE_UPGRADE : 0);
+/* One monthly payment for a site costing `total` Rand, split over `term`
+   months and rounded up to a whole Rand (the last payment is reduced to
+   match, so the client never pays more than the total). Business Care adds
+   the upgrade; any other care id means the included Website Care. */
+window.EWD_PRICING.monthlyFor = function (total, term, careId) {
+  const base = Math.ceil(Math.round(Math.max(0, Number(total) || 0)) / term);
+  return base + (careId === 'business_care' ? window.EWD_PRICING.MONTHLY.CARE_UPGRADE : 0);
 };
-
-window.EWD_PRICING.PACKAGES.forEach(p => { p.monthly = window.EWD_PRICING.monthlyFor(p.price); });
 
 /* The one calculation both the public estimator and the manager app use.
    Takes the raw selections, returns every line of the breakdown. */
@@ -129,7 +108,8 @@ window.EWD_PRICING.calculate = function (opts) {
   const urgency    = Number(opts.urgency) || 5;
   const featureIds = opts.featureIds || [];
   const payMode    = opts.payMode === 'once' ? 'once' : 'monthly';
-  // Care is part of every monthly plan, so "none" means the included plan
+  const term       = P.MONTHLY.TERMS.includes(Number(opts.termMonths)) ? Number(opts.termMonths) : P.MONTHLY.TERMS[0];
+  // Care is included while paying monthly, so "none" means the included plan
   const carePlanId = payMode === 'monthly' && (!opts.carePlanId || opts.carePlanId === 'none')
     ? P.MONTHLY.INCLUDED_CARE
     : (opts.carePlanId || 'none');
@@ -151,10 +131,8 @@ window.EWD_PRICING.calculate = function (opts) {
 
   const care = P.CARE_PLANS.find(c => c.id === carePlanId) || P.CARE_PLANS[0];
 
-  /* Monthly plan: priced on the build before the discount; the discount
-     is credited against the first payments instead of cutting the price. */
-  const perMonth = P.monthlyFor(buildTotal, care.id);
-  const term     = P.MONTHLY.TERM_MONTHS;
+  const perMonth    = P.monthlyFor(total, term, care.id);
+  const careUpgrade = care.id === 'business_care' ? P.MONTHLY.CARE_UPGRADE : 0;
 
   return {
     pages, revisions, urgency, payMode,
@@ -169,9 +147,8 @@ window.EWD_PRICING.calculate = function (opts) {
     monthly: {
       perMonth,
       term,
-      careUpgrade: care.id === 'business_care' ? P.MONTHLY.CARE_UPGRADE : 0,
-      discountCredit: discount,
-      contractTotal: Math.max(0, perMonth * term - discount),
+      careUpgrade,
+      contractTotal: Math.round(total) + careUpgrade * term,
     },
   };
 };
