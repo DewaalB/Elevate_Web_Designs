@@ -154,7 +154,7 @@
 
   <script type="module" src="firebase-init.js?v=86e057452a"></script>
   <script src="theme-init.js?v=351055e2d9"></script>
-  <link rel="stylesheet" href="style.css?v=219f147e80">
+  <link rel="stylesheet" href="style.css?v=334f143863">
 </head>
 <body>
 
@@ -196,25 +196,51 @@
       <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
       <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>
     </button>
-    <button class="hamburger" id="hamburger" aria-label="Open menu">
+    <button type="button" class="hamburger" id="hamburger" aria-label="Open menu" aria-haspopup="dialog" aria-controls="drawer">
       <span></span><span></span><span></span>
     </button>
     </div>
   </nav>
 
-  <div class="mobile-menu-backdrop" id="mobile-menu-backdrop"></div>
-  <div class="mobile-menu" id="mobile-menu">
-    <button class="close-menu" id="close-menu" aria-label="Close menu">✕</button>
-    <a href="#services" class="mm-link">Services</a>
-    <a href="#portfolio" class="mm-link">Work</a>
-    <a href="#about" class="mm-link">About</a>
-    <a href="#process" class="mm-link">Process</a>
-    <a href="#pricing" class="mm-link">Pricing</a>
-    <a href="#estimator" class="mm-link">Estimator</a>
-    <a href="website-growth.html" class="mm-link">Website Growth</a>
-    <a href="#faq" class="mm-link">FAQ</a>
-    <a href="#contact" class="mm-link">Contact</a>
-  </div>
+  <!-- Mobile menu (up to 900px wide): opened and closed in script.js -->
+  <dialog class="drawer" id="drawer" aria-label="Menu">
+    <div class="drawer-head">
+      <a href="#" class="drawer-logo">
+        <svg viewBox="0 0 32 28" fill="none" aria-hidden="true">
+          <polygon points="16,2 30,26 2,26" stroke="url(#g1)" stroke-width="2.5" stroke-linejoin="round"/>
+          <polygon points="16,8 24,22 8,22" fill="url(#g1)" opacity="0.35"/>
+        </svg>
+        ELEVATE
+      </a>
+      <button type="button" class="drawer-close" id="drawer-close" aria-label="Close menu" autofocus>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <nav class="drawer-nav" aria-label="Site">
+      <p class="drawer-label" id="drawer-explore">Explore</p>
+      <ul aria-labelledby="drawer-explore">
+        <li><a href="#services"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Services</a></li>
+        <li><a href="#portfolio"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>Work</a></li>
+      </ul>
+      <p class="drawer-label" id="drawer-plan">Plan your site</p>
+      <ul aria-labelledby="drawer-plan">
+        <li><a href="#pricing"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.6 13.4l-7.2 7.2a2 2 0 01-2.8 0L2 12V2h10l8.6 8.6a2 2 0 010 2.8z"/><path d="M7 7h.01"/></svg>Pricing <span class="drawer-price">from R299/mo</span></a></li>
+        <li><a href="#estimator"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 11h.01M12 11h.01M16 11h.01M8 16h.01M12 16h.01M16 16h.01"/></svg>Estimator</a></li>
+        <li><a href="#process"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19H16a3.5 3.5 0 000-7H8a3.5 3.5 0 010-7h7.5"/></svg>Process</a></li>
+        <li><a href="website-growth.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 17l7-7 4 4 9-9"/><path d="M16 5h6v6"/></svg>Website Growth</a></li>
+      </ul>
+      <p class="drawer-label" id="drawer-company">Company</p>
+      <ul aria-labelledby="drawer-company">
+        <li><a href="#about"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21a8 8 0 0116 0"/></svg>About</a></li>
+        <li><a href="#faq"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 015.8 1c0 2-2.9 2.6-2.9 4M12 17.5h.01"/></svg>FAQ</a></li>
+        <li><a href="#contact"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M22 6l-10 7L2 6"/></svg>Contact</a></li>
+      </ul>
+    </nav>
+    <div class="drawer-foot">
+      <a href="#contact" class="drawer-quote">Get a Quote</a>
+      <a href="https://wa.me/27825368312" target="_blank" rel="noopener" class="drawer-wa"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#wa-icon"/></svg>WhatsApp</a>
+    </div>
+  </dialog>
 
   <main id="main">
   <section id="hero" tabindex="-1">
@@ -533,36 +559,6 @@
     </div>
 
     <p class="price-note reveal">All prices in ZAR · No deposit or setup fee · First-time clients get R500 off · Need something custom? <a href="#contact" style="color:var(--cyan);">Get in touch</a>.</p>
-
-    <div class="pricing-subsection reveal">
-      <h3 class="subsection-title">Elevate vs <span class="accent">The Rest</span></h3>
-      <p class="subsection-sub">See how working with me directly compares to a big agency or a DIY website builder.</p>
-      <div class="compare-table-wrap">
-        <table class="compare-table">
-        <thead>
-          <tr>
-            <th style="text-align:left;">Feature</th>
-            <th class="elevate-col">⚡ Elevate</th>
-            <th>Big Agency</th>
-            <th>DIY Builder</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr><td>Custom Design (not templates)</td><td class="elevate-col"><span class="compare-yes">✓</span></td><td><span class="compare-yes">✓</span></td><td><span class="compare-no">✗</span></td></tr>
-          <tr><td>Affordable SA Pricing</td><td class="elevate-col"><span class="compare-yes">✓</span></td><td><span class="compare-no">✗</span></td><td><span class="compare-yes">✓</span></td></tr>
-          <tr><td>Pay Monthly, Hosting Included</td><td class="elevate-col"><span class="compare-yes">✓</span></td><td>Rarely</td><td><span class="compare-yes">✓</span></td></tr>
-          <tr><td>Web Apps &amp; Portals</td><td class="elevate-col"><span class="compare-yes">✓</span></td><td>Expensive</td><td><span class="compare-no">✗</span></td></tr>
-          <tr><td>Direct Personal Service</td><td class="elevate-col"><span class="compare-yes">✓</span></td><td><span class="compare-no">✗</span></td><td><span class="compare-no">✗</span></td></tr>
-          <tr><td>Fast 48h Turnaround</td><td class="elevate-col"><span class="compare-yes">✓</span></td><td><span class="compare-no">✗</span></td><td>Partial</td></tr>
-          <tr><td>SEO Built-in</td><td class="elevate-col"><span class="compare-yes">✓</span></td><td><span class="compare-yes">✓</span></td><td>Basic</td></tr>
-          <tr><td>WhatsApp Integration</td><td class="elevate-col"><span class="compare-yes">✓</span></td><td>Extra Cost</td><td><span class="compare-no">✗</span></td></tr>
-          <tr><td>Ongoing Support Included</td><td class="elevate-col"><span class="compare-yes">✓</span></td><td>Expensive</td><td><span class="compare-no">✗</span></td></tr>
-          <tr><td>Understands SA Market</td><td class="elevate-col"><span class="compare-yes">✓</span></td><td>Sometimes</td><td><span class="compare-no">✗</span></td></tr>
-        </tbody>
-      </table>
-      </div>
-      <p class="swipe-hint">← swipe to see more →</p>
-    </div>
 
   </section>
 
@@ -1058,7 +1054,7 @@
     <span class="wa-tooltip">Chat on WhatsApp 💬</span>
     <a class="wa-bubble" href="https://wa.me/27825368312?text=Hi%2C%20I%27d%20like%20a%20quote%20for%20a%20website!" target="_blank" rel="noopener" aria-label="Chat on WhatsApp">
       <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-        <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/>
+        <path id="wa-icon" d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/>
       </svg>
     </a>
   </div>
@@ -1068,7 +1064,7 @@
   </button>
 
   <script src="pricing.js?v=6140abc83f" defer></script>
-  <script src="script.js?v=97e151108c" defer></script>
+  <script src="script.js?v=e76b272a74" defer></script>
   <script src="hero-anim.js?v=6925c48de4" defer></script>
 </body>
 </html>

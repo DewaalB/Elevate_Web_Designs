@@ -126,30 +126,68 @@ if (!isMobile()) {
   root.addEventListener('mouseleave', () => setHover(false)); // left the window
 }
 
-/* ── MOBILE MENU (slide-in side panel) ── */
-const hamburger        = document.getElementById('hamburger');
-const mobileMenu       = document.getElementById('mobile-menu');
-const mobileMenuBackdrop = document.getElementById('mobile-menu-backdrop');
-const closeMenu         = document.getElementById('close-menu');
+/* ── MOBILE MENU (slide-in drawer) ──
+   A real <dialog>: showModal() puts it above everything else, switches off
+   the page behind it and keeps the keyboard inside. The slide is in
+   style.css (.is-open); closing waits for it before the dialog is shut. */
+const hamburger = document.getElementById('hamburger');
+const drawer    = document.getElementById('drawer');
 
-function openMobileMenu() {
-  mobileMenu.classList.add('open');
-  mobileMenuBackdrop.classList.add('open');
+function setDrawer(open) {
+  drawer.classList.toggle('is-open', open);
+  document.documentElement.classList.toggle('drawer-open', open); // stops the page behind scrolling
 }
-function closeMobileMenu() {
-  mobileMenu.classList.remove('open');
-  mobileMenuBackdrop.classList.remove('open');
+function openDrawer() {
+  drawer.showModal();
+  void drawer.offsetWidth; // register the off-screen position first, so it slides in from there
+  setDrawer(true);
+}
+async function closeDrawer() {
+  setDrawer(false);
+  // Nothing to wait for with reduced motion, so it shuts straight away
+  await Promise.allSettled(drawer.getAnimations().map(a => a.finished));
+  drawer.close();
 }
 
-hamburger.addEventListener('click', openMobileMenu);
-closeMenu.addEventListener('click', closeMobileMenu);
-mobileMenuBackdrop.addEventListener('click', closeMobileMenu);
-document.querySelectorAll('.mm-link').forEach(l => {
-  l.addEventListener('click', closeMobileMenu);
+hamburger.addEventListener('click', openDrawer);
+document.getElementById('drawer-close').addEventListener('click', closeDrawer);
+// A tap on the dimmed page counts as a tap on the dialog itself, not on anything in it
+drawer.addEventListener('click', e => { if (e.target === drawer) closeDrawer(); });
+drawer.addEventListener('cancel', e => { e.preventDefault(); closeDrawer(); }); // Esc
+drawer.addEventListener('close', () => setDrawer(false)); // however it was closed, never leave the page locked
+// Turned or resized to the desktop layout, which has no menu button
+window.matchMedia('(max-width: 900px)').addEventListener('change', e => {
+  if (!e.matches) drawer.close();
 });
-document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && mobileMenu.classList.contains('open')) closeMobileMenu();
+
+// Added before the smooth-scroll handler further down, so the page is
+// unlocked by the time that one scrolls it
+drawer.querySelectorAll('a').forEach(a => {
+  a.addEventListener('click', async () => {
+    await closeDrawer(); // hands focus back to the menu button...
+    const section = a.hash && document.querySelector(a.hash);
+    if (!section) return;
+    section.tabIndex = -1; // ...so move it on to the section that was chosen
+    section.focus({ preventScroll: true });
+    section.addEventListener('blur', () => section.removeAttribute('tabindex'), { once: true });
+  });
 });
+
+/* Highlights the section being read. The observer watches a thin strip 40%
+   down the screen, so exactly one section is in it at a time. Sections with
+   no link in the menu simply leave nothing highlighted. */
+{
+  const links = [...drawer.querySelectorAll('.drawer-nav a')];
+  const spy = new IntersectionObserver(entries => {
+    const current = entries.filter(e => e.isIntersecting).pop();
+    if (!current) return;
+    links.forEach(a => {
+      if (a.hash === '#' + current.target.id) a.setAttribute('aria-current', 'location');
+      else a.removeAttribute('aria-current');
+    });
+  }, { rootMargin: '-40% 0px -59% 0px' });
+  document.querySelectorAll('main > section').forEach(s => spy.observe(s));
+}
 
 /* ── LIVE PORTFOLIO PREVIEWS ──
    Each .live-preview card holds a real iframe of the actual client site,

@@ -166,35 +166,99 @@ nav.scrolled {
 }
 .nav-cta::after { display:none !important; }
 .nav-cta:hover { box-shadow: 0 0 35px rgba(var(--cyan-rgb),0.5) !important; transform: translateY(-1px); }
+/* 44px to tap; the margins keep the bars, and the bar's height, as they were */
 .hamburger {
-  display:none; flex-direction:column; gap:5px;
+  display:none; flex-direction:column; align-items:center; justify-content:center; gap:5px;
+  width:44px; height:44px; margin:-2px -10px;
   background:none; border:none; cursor:pointer; padding:0;
 }
 .hamburger span { display:block; width:24px; height:2px; background:var(--white); border-radius:2px; transition:all 0.3s; }
-.mobile-menu-backdrop {
-  display:none; position:fixed; inset:0;
-  background: rgba(0,0,0,0.55);
-  z-index:98; opacity:0; transition:opacity 0.3s ease;
+/* ── MOBILE MENU (slide-in drawer) ──
+   A <dialog> opened with showModal() (script.js), so the browser keeps it
+   above everything else on the page. Only transform and opacity animate. */
+.drawer {
+  position:fixed; inset:0 0 0 auto;
+  width:min(340px, 88vw); max-width:none;
+  height:100vh; height:100dvh; max-height:none;
+  flex-direction:column; overflow:hidden;
+  background:var(--navy-mid); color:var(--white);
+  border:0; border-left:1px solid rgba(var(--cyan-rgb),0.15);
+  transform:translateX(100%);
+  transition:transform 0.28s cubic-bezier(0.22,0.8,0.3,1);
 }
-.mobile-menu-backdrop.open { display:block; opacity:1; }
+.drawer[open] { display:flex; }
+.drawer.is-open { transform:none; }
+.drawer::backdrop { background:rgba(0,0,0,0.6); opacity:0; transition:opacity 0.28s ease-out; }
+.drawer.is-open::backdrop { opacity:1; }
+@media (prefers-reduced-motion: reduce) {
+  .drawer, .drawer::backdrop { transition:none; }
+}
 
-.mobile-menu {
-  position:fixed; top:0; right:0; bottom:0;
-  width:min(78vw, 320px);
-  background: rgba(var(--bg-rgb),0.98);
-  backdrop-filter: blur(20px);
-  border-left: 1px solid rgba(var(--cyan-rgb),0.15);
-  box-shadow: -12px 0 40px rgba(0,0,0,0.4);
-  z-index:99; display:flex; flex-direction:column; align-items:flex-start; justify-content:center; gap:1.75rem;
-  padding: 2rem 2.25rem;
-  transform: translateX(100%);
-  visibility: hidden;
-  transition: transform 0.35s cubic-bezier(0.4,0,0.2,1), visibility 0s linear 0.35s;
+/* The page behind stays put. The gutter keeps the scrollbar's space on
+   computers, so nothing jumps sideways; touch-action covers older iPhones,
+   which ignore overflow:hidden on the page. */
+html.drawer-open { overflow:hidden; scrollbar-gutter:stable; }
+.drawer, .drawer::backdrop { touch-action:pinch-zoom; }
+
+.drawer a { color:inherit; text-decoration:none; -webkit-tap-highlight-color:transparent; }
+.drawer :focus-visible { outline:2px solid var(--cyan); outline-offset:-2px; }
+.drawer svg { flex-shrink:0; width:20px; height:20px; }
+
+.drawer-head {
+  display:flex; align-items:center; justify-content:space-between; flex-shrink:0;
+  padding:calc(0.5rem + env(safe-area-inset-top, 0px)) 0.75rem 0.5rem 1.25rem;
+  border-bottom:1px solid rgba(var(--ink-rgb),0.08);
 }
-.mobile-menu.open { transform: translateX(0); visibility: visible; transition: transform 0.35s cubic-bezier(0.4,0,0.2,1); }
-.mobile-menu a { font-family:'Bebas Neue',sans-serif; font-size:1.9rem; letter-spacing:2px; color:var(--white); text-decoration:none; transition:color 0.2s; }
-.mobile-menu a:hover { color: var(--cyan); }
-.close-menu { position:absolute; top:5.25rem; right:1.5rem; background:none; border:none; color:var(--white); font-size:1.6rem; cursor:pointer; }
+.drawer-logo {
+  display:flex; align-items:center; gap:0.6rem; min-height:44px; padding-right:0.5rem;
+  font-family:'Bebas Neue', sans-serif; font-size:1.4rem; letter-spacing:2px;
+}
+.drawer-logo svg { width:27px; height:24px; }
+.drawer-close {
+  display:flex; align-items:center; justify-content:center; width:44px; height:44px;
+  background:none; border:none; border-radius:4px; color:inherit; cursor:pointer;
+}
+.drawer-close svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; }
+
+/* The first line undoes the plain "nav" rule above, which is for the top bar */
+.drawer-nav {
+  position:static; display:block; transition:none;
+  flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y pinch-zoom;
+  padding:0.25rem 0.75rem 0.75rem;
+}
+.drawer-nav ul { list-style:none; }
+.drawer-label {
+  padding:0.85rem 0.75rem 0.3rem;
+  font-size:0.72rem; font-weight:600; letter-spacing:1.5px; text-transform:uppercase; color:var(--gray);
+}
+.drawer-nav a {
+  display:flex; align-items:center; gap:0.85rem; min-height:44px; padding:0 0.75rem; border-radius:4px;
+  font-size:1rem; font-weight:500; color:rgba(var(--ink-rgb),0.88);
+}
+.drawer-nav svg { fill:none; stroke:var(--gray); stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.drawer-nav a:active { background:rgba(var(--ink-rgb),0.08); }
+@media (hover:hover) { .drawer-nav a:hover { background:rgba(var(--ink-rgb),0.05); } }
+.drawer-nav a[aria-current] { background:rgba(var(--cyan-rgb),0.08); color:var(--cyan); }
+.drawer-nav a[aria-current] svg { stroke:currentColor; }
+.drawer-price {
+  margin-left:auto; padding:0.15rem 0.6rem; border-radius:100px; white-space:nowrap;
+  border:1px solid rgba(var(--cyan-rgb),0.3); color:var(--cyan); font-size:0.78rem; font-weight:600;
+}
+
+/* Side by side; they stack by themselves if the visitor's text size is large */
+.drawer-foot {
+  display:grid; grid-template-columns:repeat(auto-fit, minmax(7rem, 1fr)); gap:0.6rem; flex-shrink:0;
+  padding:0.85rem 1rem calc(0.85rem + env(safe-area-inset-bottom, 0px));
+  border-top:1px solid rgba(var(--ink-rgb),0.08);
+}
+.drawer-foot a {
+  display:flex; align-items:center; justify-content:center; gap:0.5rem; min-height:48px; border-radius:4px;
+  font-size:0.95rem; font-weight:600; white-space:nowrap;
+}
+.drawer-foot a:focus-visible { outline-offset:2px; }
+.drawer .drawer-quote { background:var(--blue); color:#fff; }
+.drawer-wa { border:1px solid rgba(var(--ink-rgb),0.2); }
+.drawer-wa svg { fill:#25d366; }
 
 #hero {
   min-height:100vh; display:flex; align-items:center;
@@ -532,18 +596,11 @@ section { padding:6rem 6%; }
 .price-card.featured .plan-cta:hover { box-shadow:0 0 40px rgba(var(--cyan-rgb),0.5); transform:translateY(-1px); }
 .price-note { text-align:center; font-size:0.82rem; color:var(--gray); margin-top:2rem; font-weight:300; }
 
-.pricing-subsection { margin-top:2.5rem; padding-top:1.75rem; border-top:1px solid rgba(var(--cyan-rgb),0.1); }
-.subsection-title {
-  font-family:'Bebas Neue',sans-serif; font-size:clamp(1.6rem,3vw,2.2rem); letter-spacing:1px;
-  margin-bottom:0.6rem; display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap;
-}
 .subsection-tag {
   font-family:'Outfit',sans-serif; font-size:0.68rem; font-weight:600; letter-spacing:1px; text-transform:uppercase;
   color:var(--cyan); background:rgba(var(--cyan-rgb),0.08); border:1px solid rgba(var(--cyan-rgb),0.25);
   border-radius:100px; padding:0.25rem 0.7rem;
 }
-.subsection-sub { font-size:0.92rem; color:rgba(var(--ink-rgb),0.5); max-width:480px; line-height:1.6; font-weight:300; margin-bottom:2rem; }
-.swipe-hint { display:none; text-align:center; font-size:0.75rem; color:var(--gray); margin-top:0.75rem; }
 
 /* What every monthly plan includes — replaces the separate care-plan
    cards, since care is now part of the monthly price. */
@@ -598,23 +655,6 @@ section { padding:6rem 6%; }
 .value-list { list-style:none; display:flex; flex-direction:column; gap:0.8rem; margin-bottom:2rem; }
 .value-list li { display:flex; align-items:center; gap:12px; font-size:0.9rem; color:rgba(var(--ink-rgb),0.7); }
 .v-dot { width:6px; height:6px; background:var(--cyan); border-radius:50%; flex-shrink:0; box-shadow:0 0 6px var(--cyan); }
-
-.compare-table-wrap { overflow-x:auto; }
-.compare-table {
-  width:100%; border-collapse:separate; border-spacing:0;
-  border:1px solid rgba(var(--cyan-rgb),0.1); border-radius:12px; overflow:hidden;
-}
-.compare-table th, .compare-table td { padding:1rem 1.5rem; text-align:center; font-size:0.9rem; }
-.compare-table thead tr { background: rgba(var(--cyan-rgb),0.06); border-bottom:1px solid rgba(var(--cyan-rgb),0.1); }
-.compare-table thead th { font-size:0.8rem; letter-spacing:2px; text-transform:uppercase; color:var(--gray); font-weight:500; }
-.compare-table thead th.elevate-col { color:var(--cyan); font-weight:700; }
-.compare-table tbody tr { border-bottom:1px solid rgba(var(--ink-rgb),0.04); transition:background 0.2s; }
-.compare-table tbody tr:last-child { border-bottom:none; }
-.compare-table tbody tr:hover { background:rgba(var(--cyan-rgb),0.03); }
-.compare-table td:first-child { text-align:left; color:rgba(var(--ink-rgb),0.7); }
-.compare-table td.elevate-col { background:rgba(var(--cyan-rgb),0.04); color:var(--cyan); font-weight:600; border-left:1px solid rgba(var(--cyan-rgb),0.1); border-right:1px solid rgba(var(--cyan-rgb),0.1); }
-.compare-yes { color:var(--cyan); font-size:1.1rem; }
-.compare-no { color:rgba(var(--ink-rgb),0.55); font-size:1.1rem; }
 
 /* ══════════════════════════════
    COST ESTIMATOR
@@ -1082,10 +1122,8 @@ footer { background: var(--navy); border-top: 1px solid rgba(var(--cyan-rgb),0.0
   .process-steps::before { display:none; }
   body { cursor:auto; }
   #cursor, #cursor-ring { display:none; }
-  .submit-btn, .hamburger, .close-menu, .wa-bubble { cursor:pointer; }
+  .submit-btn, .hamburger, .wa-bubble { cursor:pointer; }
   .hero-metrics { gap:1rem; }
-  .compare-table { font-size:0.8rem; }
-  .compare-table th, .compare-table td { padding:0.75rem 0.75rem; }
   .estimator-wrap { grid-template-columns: 1fr; }
   .est-result { position: static; }
   .feature-grid { grid-template-columns: 1fr; }
@@ -1177,15 +1215,6 @@ img, svg, video, iframe, embed, object {
   .about-grid { grid-template-columns: 1fr; gap: 2.5rem; }
   .about-visual { display: none; }
 
-  /* --- Compare table — horizontal scroll --- */
-  .compare-table-wrap {
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    border-radius: 12px;
-  }
-  .compare-table { min-width: 500px; }
-  .swipe-hint { display: block; }
-
   /* --- Estimator --- */
   .estimator-wrap { grid-template-columns: 1fr; gap: 2rem; }
   .est-result { position: static; }
@@ -1204,7 +1233,7 @@ img, svg, video, iframe, embed, object {
   /* --- Cursor — off on touch --- */
   body { cursor: auto !important; }
   #cursor, #cursor-ring, #cursor-hand { display: none !important; }
-  .submit-btn, .hamburger, .close-menu, .wa-bubble,
+  .submit-btn, .hamburger, .wa-bubble,
   .est-cta,
   .plan-cta, .portfolio-item, .feature-toggle { cursor: pointer !important; }
 }
@@ -1261,16 +1290,10 @@ img, svg, video, iframe, embed, object {
   .care-included { padding: 1rem 1.1rem; }
   .build-includes { gap: 0.9rem; }
   .build-includes-list { gap: 0.75rem 1rem; }
-  .pricing-subsection { margin-top: 1.5rem; padding-top: 1.25rem; }
-  .subsection-sub { margin-bottom: 1.25rem; }
 
   /* Estimator groups — trim the stacked gap/padding (repeats 3 times) */
   .est-controls { gap: 1.25rem; }
   .est-group { padding: 1.25rem 1.25rem; }
-
-  /* Compare table — tighter text */
-  .compare-table th,
-  .compare-table td { padding: 0.5rem 0.4rem; font-size: 0.76rem; }
 
   /* Tech grid — 12 cards is a lot to scroll through on a phone; the
      description text is nice-to-have, not essential (unlike the
@@ -1428,9 +1451,6 @@ img, svg, video, iframe, embed, object {
   .btn-primary,
   .btn-secondary { min-height: 44px; display: inline-flex; align-items: center; }
 
-  .hamburger { padding: 8px; margin: -8px; }
-  .close-menu { padding: 8px; }
-
   .feature-toggle { min-height: 44px; }
 }
 
@@ -1452,11 +1472,6 @@ img, svg, video, iframe, embed, object {
     background-size: 12px 8px;
     padding-right: 2.5rem;
   }
-
-  /* Smooth momentum scroll on iOS */
-  .compare-table-wrap {
-    -webkit-overflow-scrolling: touch;
-  }
 }
 
 /* ─── Print / reduced-motion ─── */
@@ -1474,7 +1489,7 @@ img, svg, video, iframe, embed, object {
    black-on-white output. The FAQ is forced open since a print reader
    can't click to expand it. */
 @media print {
-  #nav, .mobile-menu, .mobile-menu-backdrop, .hamburger, #cursor, #cursor-ring, #cursor-hand, #scroll-progress,
+  #nav, .drawer, .hamburger, #cursor, #cursor-ring, #cursor-hand, #scroll-progress,
   #particles-canvas, .grid-overlay, .hero-diagonal, .hero-bg, .hero-visual,
   #whatsapp-float, .back-to-top, .skip-link, .toast-stack, .lead-toast, .theme-toggle, .pf-controls, .est-bar,
   .privacy-overlay, #terms-overlay, .copy-btn, .footer-legal {
@@ -1529,7 +1544,7 @@ img, svg, video, iframe, embed, object {
 [data-theme="light"] body.cursor-hover #cursor-ring { border-color: rgba(10,15,26,0.75); }
 [data-theme="light"] #particles-canvas { opacity: 0.55; }
 [data-theme="light"] nav.scrolled { box-shadow: 0 4px 24px rgba(15,35,70,0.08); }
-[data-theme="light"] .mobile-menu { box-shadow: -12px 0 40px rgba(15,35,70,0.14); }
+[data-theme="light"] .drawer-wa svg { fill:#128c7e; }
 [data-theme="light"] .logo-glow { filter: drop-shadow(0 0 4px rgba(2,132,199,0.35)); }
 [data-theme="light"] .plan-price.accent-price,
 [data-theme="light"] .est-price-num,
@@ -1573,6 +1588,11 @@ img, svg, video, iframe, embed, object {
 [data-theme="light"] .theme-toggle .icon-sun { display:none; }
 [data-theme="light"] .theme-toggle .icon-moon { display:block; }
 @media (max-width:1200px) { .nav-links { gap:1.6rem; } .nav-right { gap:1.1rem; } }
+/* 44px to tap on phones, without the button looking any bigger */
+@media (max-width:900px) {
+  .theme-toggle { position:relative; }
+  .theme-toggle::after { content:''; position:absolute; inset:-3px; border-radius:50%; }
+}
 
 /* ── 2. NUMBER ODOMETER ──
    Each digit is a 0–9 strip in a clipped column, moved with translateY.
